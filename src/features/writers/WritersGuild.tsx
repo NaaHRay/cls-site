@@ -1,0 +1,37 @@
+// /sub-clubs/writers-guild: four books in flight. The same editions also render as plain lists:
+// visually hidden for screen readers and search, or as the whole page when WebGL is missing.
+import { useState } from "react";
+import { PROJECTS } from "./art";
+import Intro from "./Intro";
+import Stage from "./Stage";
+
+export default function WritersGuild() {
+  const [gl, setGl] = useState(true);
+  return (
+    <>
+      <Intro />
+      {gl && <Stage projects={PROJECTS} onFail={() => setGl(false)} />}
+      <div className={gl ? "sr-only" : "px-7 py-10 max-md:px-4 max-md:py-8"}>
+        <div className={gl ? "" : "grid gap-6 md:grid-cols-2"}>
+          {PROJECTS.map((p) => (
+            <section key={p.slug} id={`wg-${p.slug}`} aria-labelledby={`wg-${p.slug}-h`} className={gl ? "" : "border border-line p-6"} style={gl ? undefined : { borderTop: `6px solid ${p.cover}` }}>
+              <h2 id={`wg-${p.slug}-h`} className="t-h3">{p.name}</h2>
+              <p className="t-caption text-ink-muted">{p.cadence}</p>
+              <ol className="mt-4 flex flex-col gap-4">
+                {p.editions.map((e) => (
+                  <li key={e.date + e.title}>
+                    <p className="t-body">{e.title}</p>
+                    <p className="t-caption text-ink-muted">
+                      {e.credit} · <time dateTime={e.date}>{e.date}</time>
+                    </p>
+                    <p className="t-body-sm mt-1 whitespace-pre-line">{e.body}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
