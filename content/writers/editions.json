@@ -1,0 +1,48 @@
+{
+  "projects": [
+    {
+      "slug": "napowrimo",
+      "name": "NaPoWriMo",
+      "cadence": "Placeholder cadence",
+      "editions": [
+        { "placeholder": true, "date": "2026-11-27", "title": "Placeholder title one", "body": "Placeholder text. The real edition goes here once the content is decided.", "credit": "A. Writer" },
+        { "placeholder": true, "date": "2026-11-20", "title": "Placeholder title two", "body": "Placeholder text. The real edition goes here once the content is decided.", "credit": "A. Writer" },
+        { "placeholder": true, "date": "2026-11-13", "title": "Placeholder title three", "body": "Placeholder text. The real edition goes here once the content is decided.", "credit": "A. Writer" },
+        { "placeholder": true, "date": "2026-11-06", "title": "Placeholder title four", "body": "Placeholder text. The real edition goes here once the content is decided.", "credit": "A. Writer" }
+      ]
+    },
+    {
+      "slug": "story-writing",
+      "name": "Story Writing",
+      "cadence": "Placeholder cadence",
+      "editions": [
+        { "placeholder": true, "date": "2026-11-27", "title": "Placeholder story one", "body": "Placeholder text. The opening lines of the story go here once the content is decided.", "credit": "A. Writer" },
+        { "placeholder": true, "date": "2026-11-13", "title": "Placeholder story two", "body": "Placeholder text. The opening lines of the story go here once the content is decided.", "credit": "A. Writer" },
+        { "placeholder": true, "date": "2026-10-30", "title": "Placeholder story three", "body": "Placeholder text. The opening lines of the story go here once the content is decided.", "credit": "A. Writer" },
+        { "placeholder": true, "date": "2026-10-16", "title": "Placeholder story four", "body": "Placeholder text. The opening lines of the story go here once the content is decided.", "credit": "A. Writer" }
+      ]
+    },
+    {
+      "slug": "obverse",
+      "name": "Obverse",
+      "cadence": "Placeholder cadence",
+      "editions": [
+        { "placeholder": true, "date": "2026-11-27", "title": "Placeholder edition one", "body": "Placeholder text. The Obverse layout is decided with the content.", "credit": "A. Writer" },
+        { "placeholder": true, "date": "2026-11-13", "title": "Placeholder edition two", "body": "Placeholder text. The Obverse layout is decided with the content.", "credit": "A. Writer" },
+        { "placeholder": true, "date": "2026-10-30", "title": "Placeholder edition three", "body": "Placeholder text. The Obverse layout is decided with the content.", "credit": "A. Writer" },
+        { "placeholder": true, "date": "2026-10-16", "title": "Placeholder edition four", "body": "Placeholder text. The Obverse layout is decided with the content.", "credit": "A. Writer" }
+      ]
+    },
+    {
+      "slug": "poetry-dump",
+      "name": "NaPoWriMo",
+      "cadence": "Placeholder cadence",
+      "editions": [
+        { "placeholder": true, "date": "2026-11-27", "title": "Placeholder poem one", "body": "Placeholder line one\nPlaceholder line two\nPlaceholder line three\nPlaceholder line four", "credit": "A. Poet" },
+        { "placeholder": true, "date": "2026-11-13", "title": "Placeholder poem two", "body": "Placeholder line one\nPlaceholder line two\nPlaceholder line three\nPlaceholder line four", "credit": "A. Poet" },
+        { "placeholder": true, "date": "2026-10-30", "title": "Placeholder poem three", "body": "Placeholder line one\nPlaceholder line two\nPlaceholder line three\nPlaceholder line four", "credit": "A. Poet" },
+        { "placeholder": true, "date": "2026-10-16", "title": "Placeholder poem four", "body": "Placeholder line one\nPlaceholder line two\nPlaceholder line three\nPlaceholder line four", "credit": "A. Poet" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+// The first screen of /sub-clubs/writers-guild: the pencil title and pinned notes (pinboard.ts), played
+// once on load at 24 fps, then held. Scrolling on starts the book flight below. Reduced motion: the
+// finished frame, no playback.
+import { useEffect, useRef, useState } from "react";
+import { createPinboard, FPS, FRAMES } from "./pinboard";
+
+const fontsReady = () =>
+  Promise.race([document.fonts.load('700 100px "Barlow Semi Condensed"'), new Promise((r) => setTimeout(r, 1500))]).catch(() => undefined);
+
+export default function Intro() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    let dead = false;
+    let cleanup = () => {};
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const plate = new Image();
+    plate.src = "/writers/wall.webp";
+    Promise.all([plate.decode().catch(() => undefined), fontsReady()]).then(() => {
+      const canvas = ref.current;
+      if (dead || !canvas) return;
+      const board = createPinboard(canvas, plate);
+      let f = reduced ? FRAMES : 1, raf = 0, t0 = 0;
+      const finish = () => {
+        f = FRAMES;
+        board.draw(f);
+        setDone(true);
+      };
+      const tick = (now: number) => {
+        f = Math.min(FRAMES, 1 + ((now - t0) / 1000) * FPS);
+        board.draw(f);
+        if (f >= FRAMES) return finish();
+        raf = requestAnimationFrame(tick);
+      };
+      const play = () => {
+        if (raf || f >= FRAMES) return;
+        t0 = performance.now() - ((f - 1) / FPS) * 1000;
+        raf = requestAnimationFrame(tick);
+      };
+      board.draw(f);
+      if (reduced) setDone(true);
+      // dev only: pin the clip to one frame for screenshots
+      if (import.meta.env.DEV) (window as unknown as { __pb?: (n: number) => void }).__pb = (n) => ((cancelAnimationFrame(raf), (raf = 0), (f = n)), board.draw(n));
+      // Off screen: stop, and leave the finished frame so coming back never shows a half-drawn title.
+      const io = new IntersectionObserver(([e]) => {
+        if (e.isIntersecting) return play();
+        cancelAnimationFrame(raf);
+        raf = 0;
+        if (f < FRAMES) finish();
+      });
+      io.observe(canvas);
+      const ro = new ResizeObserver(() => {
+        board.resize();
+        board.draw(f);
+      });
+      ro.observe(canvas);
+      cleanup = () => {
+        cancelAnimationFrame(raf);
+        io.disconnect();
+        ro.disconnect();
+      };
+    });
+    return () => {
+      dead = true;
+      cleanup();
+    };
+  }, []);
+
+  return (
+    <section aria-label="Writers Guild" className="relative h-svh min-h-[560px] overflow-hidden bg-[#26231c]">
+      <h1 className="sr-only">Writers Guild</h1>
+      <canvas ref={ref} aria-hidden="true" className="absolute inset-0 h-full w-full" />
+      <p className={`t-caption pointer-events-none absolute bottom-12 left-1/2 -translate-x-1/2 text-ink-black/60 transition-opacity duration-700 max-md:bottom-10 ${done ? "opacity-100" : "opacity-0"}`}>
+        Scroll to fly through
+      </p>
+    </section>
+  );
+}
