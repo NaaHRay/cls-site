@@ -5,7 +5,7 @@ import Tag from "@/components/Tag";
 import { Annotated, InsetPage } from "@/components/Marginalia";
 import Reveal from "@/components/Reveal";
 import { CLUBS } from "@/content/clubs";
-import { PH } from "@/content/placeholders";
+import { PH, PLACEHOLDER as P } from "@/content/placeholders";
 import { BEAT_NAMES } from "./beats";
 import { Cover, Spread } from "./Book";
 import MarginPen from "./MarginPen";
@@ -56,12 +56,13 @@ function Beat({ n, eyebrow, title, flip, feature, children, visual }: Props) {
 }
 
 // An empty polaroid frame: real photos replace the inset; no stock images, ever.
-function Polaroid({ rot, tag }: { rot: string; tag: string }) {
+function Polaroid({ rot, i }: { rot: string; i: number }) {
+  const { caption, tag } = P.events.polaroids[i];
   return (
     <figure className={`${rot} bg-ground border border-line-strong rounded-xs p-2 flex flex-col gap-2 max-w-[200px] mx-auto`}>
       <div className="aspect-[5/4] bg-ground-inset" aria-hidden="true" />
       <figcaption className="flex flex-wrap items-center gap-2">
-        <span className="t-meta text-ink-muted">{PH("caption")}</span>
+        <span className="t-meta text-ink-muted">{caption}</span>
         <Tag>{tag}</Tag>
       </figcaption>
     </figure>
@@ -69,12 +70,6 @@ function Polaroid({ rot, tag }: { rot: string; tag: string }) {
 }
 
 const body = "t-body";
-const years = [
-  { year: "2006", what: "Founded", real: true },
-  { year: PH("year"), what: PH("a turning point") },
-  { year: PH("year"), what: PH("a turning point") },
-  { year: PH("year"), what: PH("a turning point") },
-];
 
 export default function StackedDiary() {
   const [beat, setBeat] = useState(0);
@@ -115,7 +110,7 @@ export default function StackedDiary() {
           </Cover>
         }
       >
-        <p className={body}>{PH("the founding story, in the club's own words")}</p>
+        <p className={body}>{P.beats[0].body}</p>
       </Beat>
 
       <Beat
@@ -127,7 +122,7 @@ export default function StackedDiary() {
           <Spread
             left={
               <ol className="flex flex-col gap-3 h-full justify-center">
-                {years.map((y, i) => (
+                {P.evolution.years.map((y, i) => (
                   <li key={i} className="flex items-baseline gap-3">
                     <span className="t-numeral text-rose-text shrink-0 w-[4.5rem]">{y.year}</span>
                     <span className="t-body-sm text-ink-muted">{y.what}</span>
@@ -146,7 +141,7 @@ export default function StackedDiary() {
         }
       >
         <Annotated note="est. 2006">
-          <span className={body}>{PH("how the club changed over the years, a few lines")}</span>
+          <span className={body}>{P.beats[1].body}</span>
         </Annotated>
       </Beat>
 
@@ -170,7 +165,7 @@ export default function StackedDiary() {
                       className="lift block bg-ground-inset border border-line-strong rounded-xs px-4 py-2 text-ink no-underline"
                     >
                       <span className="t-sub-sm block">{c.name}</span>
-                      <span className="t-meta text-ink-muted block">{PH("one line about the club")}</span>
+                      <span className="t-meta text-ink-muted block">{P.clubs.lines[i]}</span>
                     </Link>
                   </li>
                 ))}
@@ -191,12 +186,12 @@ export default function StackedDiary() {
         title="Pinned to the pages"
         visual={
           <Spread
-            left={<Polaroid rot="-rotate-3" tag="Event" />}
-            right={<Polaroid rot="rotate-2" tag="Writing" />}
+            left={<Polaroid rot="-rotate-3" i={0} />}
+            right={<Polaroid rot="rotate-2" i={1} />}
           />
         }
       >
-        <p className={body}>{PH("a line about the club's events; real photos go on these pages")}</p>
+        <p className={body}>{P.beats[3].body}</p>
       </Beat>
 
       <Beat
@@ -214,7 +209,7 @@ export default function StackedDiary() {
           </div>
         }
       >
-        <p className={body}>{PH("a line introducing the member writing")}</p>
+        <p className={body}>{P.beats[4].body}</p>
         <button type="button" onClick={openPiece} className="t-label text-ink border-[1.5px] border-line-strong px-4 py-3 mt-6 cursor-pointer">
           Read the whole piece
         </button>

@@ -1,8 +1,6 @@
-// PLACEHOLDER copy for the Club Diary (and the stacked diary). Every string in this file is a stand-in
-// until the club supplies its own. Facts (stories, years, counts, names, captions) stay [bracketed] on screen
-// so nobody mistakes them for real ones; never invent club facts here.
-// Real, known facts are NOT in this file: "Crescent Literary Society", "2006", the tagline and the four
-// club names live in their components or in content/clubs.ts.
+// Copy for the Club Diary, in all its layouts. Club facts come from the club's "CLS HISTORY" document.
+// Whatever it does not cover stays [bracketed] on screen as a stand-in; never invent club facts here.
+// "Crescent Literary Society", the tagline and the four club names live in their components or content/clubs/index.ts.
 
 /** Wrap a missing fact: "[the founding story]". */
 export const PH = (what: string) => `[${what}]`;
@@ -23,11 +21,11 @@ export const PLACEHOLDER = {
 
   /** The six beats' readable text (phones show it under the book; the book's own pages are too small to read there). */
   beats: [
-    { eyebrow: "The club, since 2006", title: "Founded 2006", body: PH("the founding story, in the club's own words: who started it, where and why") },
-    { eyebrow: "Evolution", title: "Year by year", body: PH("how the club changed over the years, a few lines") },
+    { eyebrow: "The club, since 2006", title: "Founded 2006", body: "The Crescent Literary Society was established in 2006 under its founding faculty coordinator, Dr. P. Rathna. It was one of the earliest clubs formed under ISTD-C, set up that same year. Its aim was to nurture students' literary abilities while fostering leadership, creative expression and interpersonal communication. At first the club was made up of reporters, a Debate Head and a Literary Head." },
+    { eyebrow: "Evolution", title: "Year by year", body: "2018 brought The Writers Inc. student magazine, and 2020 the Order of Improv and Quizzers Circuit. The Society kept growing, adding festivals and events for members and others. Its milestones include Meraki, its biannual magazine; Crescent Line, the Dean of Student Affairs' monthly newsletter; the publication of Unapologetic; and its 20th anniversary celebrations." },
     { eyebrow: "The four clubs", title: "Four clubs, one society", body: "Writers Guild, Quizzers Circuit, House of Debaters and Order of Improv. Each has its own page." },
-    { eyebrow: "Events", title: "Pinned to the pages", body: PH("a line about the club's events; real photos go on these pages") },
-    { eyebrow: "Member writing", title: "In their own words", body: PH("a line introducing the member writing") },
+    { eyebrow: "Events", title: "Pinned to the pages", body: "LitFest welcomes freshers, LitRapture is our inter-collegiate festival, Minerva is a virtual literary festival and Last Word Standing is an inter-departmental debate." },
+    { eyebrow: "Member writing", title: "In their own words", body: "Since 2018, members have published their work in The Writers Inc., the student magazine." },
     { eyebrow: "Close", title: "With Inclusion comes Strength", body: "" },
   ],
   readPiece: "Read the whole piece",
@@ -37,48 +35,48 @@ export const PLACEHOLDER = {
   founding: {
     penNote: "where it began",
     title: "A literary society",
-    body: PH("the founding story, in the club's own words: who started it, where and why"),
+    body: "The Crescent Literary Society was established in 2006 under its founding faculty coordinator, Dr. P. Rathna. It was one of the earliest clubs formed under ISTD-C, set up that same year.",
     margin: "est. 2006",
   },
 
   founding2: {
-    body: PH("more of the founding story: the first members, the first meeting"),
+    body: "Its aim was to nurture students' literary abilities while fostering leadership, creative expression and interpersonal communication. At first the club was made up of reporters, a Debate Head and a Literary Head.",
   },
 
   // Beat 2 — Evolution
   entry2: { label: "Entry 02", aside: "Year by year" },
   evolution: {
-    body: PH("how the club changed over the years, a few lines"),
-    /** "2006 Founded" is real; every other row waits for the club's own milestones. */
+    body: "The Society kept growing, adding festivals and events for members and others. Its milestones include Meraki, its biannual magazine; Crescent Line, the Dean of Student Affairs' monthly newsletter; and the publication of Unapologetic.",
+    /** Exactly four rows: the pen line's nodes sit on them. */
     years: [
       { year: "2006", what: "Founded" },
-      { year: PH("year"), what: PH("a turning point") },
-      { year: PH("year"), what: PH("a turning point") },
-      { year: PH("year"), what: PH("a turning point") },
+      { year: "2018", what: "The Writers Inc. magazine" },
+      { year: "2020", what: "Improv and Quizzers begin" },
+      { year: "2020", what: "Four sub-clubs introduced" },
     ],
     margin: "kept going",
-    /** The hanging tag: one number. Bracketed until the club gives a real one (then it can count up). */
-    tag: { label: PH("in N years"), count: PH("count"), what: PH("what it counts") },
-    tagAside: PH("a line about that number"),
+    /** The hanging tag: one number. */
+    tag: { label: "Milestone", count: "20th", what: "anniversary" },
+    tagAside: "celebrating twenty years",
   },
 
   // Beat 3 — The four clubs
   entry3: { label: "Entry 03", aside: "Four clubs" },
   clubs: {
     title: "Four clubs, one society",
-    body: PH("how the four clubs came to be"),
+    body: "CLS once worked as a single unit, with a Debate Head and a Literary Head. By 2020 it had four sub-clubs, introduced at that year's orientation.",
     stamp: "Four clubs",
     card: "Four clubs, one society",
     /** One line per club, in the fixed order. */
-    lines: [PH("one line about Writers Guild"), PH("one line about Quizzers Circuit"), PH("one line about House of Debaters"), PH("one line about Order of Improv")],
+    lines: ["Creative writing and the written word", "Knowledge, trivia and discovery", "Public speaking, argument and critical thinking", "Spontaneous, creative performance"],
   },
 
   // Beat 4 — Events
   entry4: { label: "Entry 04", aside: "Events" },
   events: {
     polaroids: [
-      { caption: PH("event name"), note: PH("a line about it"), tag: "Event" },
-      { caption: PH("event name"), note: PH("a line about it"), tag: "Writing" },
+      { caption: "LitFest", note: "welcoming the freshers", tag: "Event" },
+      { caption: "LitRapture", note: "inter-collegiate festival", tag: "Event" },
     ],
     /** Three counts, each in its own hand-made box. Numbers stay bracketed until real. */
     stats: [

@@ -1,376 +1,313 @@
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+/**
+ * PosterTunnel — endless, cursor-steered tunnel of poster screens.
+ * Needs: npm i three   (and @types/three for TypeScript)
+ * Assets: public/tunnel/atlas0.jpg, atlas1.jpg, atlas2.jpg
+ */
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
-import manifest from "@/content/quizzers/manifest.json";
+import * as THREE from "three";
 import { QUIZZERS_NAME, posterTarget } from "@/content/quizzers/copy";
-import { loadGsap } from "@/lib/gsap";
-import { pauseScroll, resumeScroll } from "@/lib/smooth";
-import { TUNNEL, buildSequence, buildSlots, entryAt, slotAt } from "./tunnel";
-import "./quizzers.css";
 
-// Input feel. Velocity is depth px per second; damping is per second, so it feels the same at any frame rate.
-const DRIFT = 22;
-const V_MAX = 6000;
-const DAMPING = 4.2;
-const WHEEL_GAIN = 9;
-const TOUCH_GAIN = 2.2;
-const KEY_STEP = 1600;
-const CACHE_SIZE = 3; // × pool decoded images kept
+type Props = {
+  /** Folder that holds atlas0.jpg … atlas2.jpg */
+  basePath?: string;
+  /** Number of posters packed in the atlases */
+  posterCount?: number;
+  /** Fill the whole viewport (true) or the parent box (false) */
+  fullscreen?: boolean;
+  /** Stop the page from scrolling while the wheel is over the tunnel */
+  captureScroll?: boolean;
+  title?: string;
+  subtitle?: string;
+  className?: string;
+};
 
-// AVIF where the browser decodes it (a 1×1 probe), WebP otherwise.
-const AVIF_PROBE =
-  "data:image/avif;base64,AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAANZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAAA+gABAAAAAAAAAB0AAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABhdjAxAAAAAA5waXRtAAAAAAABAAAAVmlwcnAAAAA4aXBjbwAAAAxhdjFDgSACAAAAABRpc3BlAAAAAAAAAAEAAAABAAAAEHBpeGkAAAAAAwgICAAAABZpcG1hAAAAAAAAAAEAAQOBAgMAAAAlbWRhdBIACgc4AAaQENBpMhAcQmLk4AAWAACQNY48fohQ";
-const formatReady = new Promise<"avif" | "webp">((resolve) => {
-  const probe = new Image();
-  probe.onload = () => resolve(probe.width > 0 ? "avif" : "webp");
-  probe.onerror = () => resolve("webp");
-  probe.src = AVIF_PROBE;
-});
+const PER = 96, TW = 170, TH = 255, AS = 2048;
+const N = 16, SP = 0.55, RINGS = 110, L = RINGS - 1, R = 1, TAU = Math.PI * 2, INS = 0.075;
+const hsh = (a: number, b: number) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
+const smo = (t: number) => t * t * (3 - 2 * t);
+const vn = (t: number, k: number) => { const i = Math.floor(t), f = t - i; return (hsh(i, k) * 2 - 1) * (1 - smo(f)) + (hsh(i + 1, k) * 2 - 1) * smo(f); };
 
-type SlotState = { entry: number; poster: number; big: boolean; gen: number };
-
-// The Quizzer's Circuit poster tunnel: a fixed, always-dark stage that the wheel, touch and keys fly
-// through. A small pool of poster elements is recycled; tunnel.ts decides where each one is and what
-// it shows, from the camera position alone. Only transform and opacity change per frame.
-export default function PosterTunnel() {
-  const stage = useRef<HTMLDivElement>(null);
-  const title = useRef<HTMLHeadingElement>(null);
-  const debug = useRef<HTMLPreElement>(null);
-  const [paused, setPaused] = useState(() => {
-    try {
-      return localStorage.getItem("qz-paused") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const pausedRef = useRef(paused);
-  pausedRef.current = paused;
+export default function PosterTunnel({
+  basePath = "/tunnel/",
+  posterCount = 209,
+  fullscreen = true,
+  captureScroll = true,
+  title = "Keep going.",
+  subtitle = "Move to steer. Scroll to fly forward or back.",
+  className,
+}: Props) {
   const navigate = useNavigate();
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
-
-  // Dev only: ?debug shows the overlay, ?n=5 limits the posters (edge-case test).
-  const [{ showDebug, posters, pool }] = useState(() => {
-    const params = new URLSearchParams(location.search);
-    const n = import.meta.env.DEV ? Number(params.get("n")) : 0;
-    return {
-      showDebug: import.meta.env.DEV && params.has("debug"),
-      posters: n > 0 ? manifest.slice(0, n) : manifest,
-      pool: matchMedia("(max-width: 640px)").matches ? 16 : 28,
-    };
-  });
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [dirText, setDirText] = useState("Drifting");
+  const [noGL, setNoGL] = useState(false);
 
   useEffect(() => {
-    const root = stage.current!;
-    const els = Array.from(root.querySelectorAll<HTMLButtonElement>(".qz-poster"));
-    const imgs = els.map((el) => el.querySelector("img")!);
-    const lqips = els.map((el) => el.querySelector<HTMLElement>(".qz-lqip")!);
-    const phone = pool < 28;
-    const slots = buildSlots(pool, phone ? { minDist: 0.42, laneX: 0.3, laneY: 0.22 } : { minDist: 0.34, laneX: 0.3, laneY: 0.3 });
-    const seq = buildSequence(posters.length, pool);
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const L = TUNNEL.length;
+    const wrap = wrapRef.current!, cv = canvasRef.current!;
+    const NP = posterCount;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    let format: "avif" | "webp" = "webp";
-    let cam = 0;
-    let velocity = 0;
-    let touched = false;
-    let titleOpacity = 1;
-    let vw = 0, vh = 0, height = 0;
-    const state: SlotState[] = els.map(() => ({ entry: NaN, poster: -1, big: false, gen: 0 }));
-    // Per slot, from the last frame: screen offset from the centre, nearness, and whether it can be
-    // clicked or focused (clearly visible, centre on screen).
-    const sx = new Float32Array(pool), sy = new Float32Array(pool), near = new Float32Array(pool);
-    const live: boolean[] = els.map(() => false);
-    let roving = -1; // the one poster in the Tab order
+    let renderer: THREE.WebGLRenderer;
+    try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: "high-performance" }); }
+    catch { setNoGL(true); return; }
+    const DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+    renderer.setPixelRatio(DPR); renderer.setClearColor(0x000000, 1);
 
-    let leaving = false;
-    const open = (i: number) => {
-      if (leaving || i < 0 || !live[i]) return;
-      leaving = true;
-      navigateRef.current(posterTarget(state[i].poster));
-    };
-    els.forEach((el, i) => (el.onclick = () => open(i)));
+    /* textures */
+    const blank = new THREE.DataTexture(new Uint8Array([12, 11, 10, 255]), 1, 1, THREE.RGBAFormat); blank.needsUpdate = true;
+    const loaded: THREE.Texture[] = [];
+    const ldr = new THREE.TextureLoader();
 
-    // The clearly visible poster nearest `from` in direction `dir` (-1 left, 1 right); with no
-    // `from`, the nearest one to the camera.
-    const pick = (from = -1, dir = 0) => {
-      let best = -1, bestScore = Infinity;
-      for (let j = 0; j < pool; j++) {
-        if (!live[j] || j === from) continue;
-        let score = -near[j];
-        if (from >= 0) {
-          const dx = sx[j] - sx[from];
-          if (dir && dx * dir <= 4) continue;
-          score = dir ? Math.abs(dx) + 2 * Math.abs(sy[j] - sy[from]) : Math.hypot(dx, sy[j] - sy[from]);
-        }
-        if (score < bestScore) { best = j; bestScore = score; }
-      }
-      return best;
-    };
-    const setRoving = (i: number) => {
-      if (i === roving) return;
-      if (roving >= 0) els[roving].tabIndex = -1;
-      roving = i;
-      if (i >= 0) els[i].tabIndex = 0;
-    };
-
-    // Decoded-image cache, least recently used dropped first.
-    const cache = new Map<string, Promise<void>>();
-    const load = (url: string) => {
-      let p = cache.get(url);
-      if (p) cache.delete(url);
-      else {
-        const img = new Image();
-        img.fetchPriority = "low";
-        img.src = url;
-        p = img.decode().catch(() => {});
-      }
-      cache.set(url, p);
-      if (cache.size > CACHE_SIZE * pool) cache.delete(cache.keys().next().value!);
-      return p;
-    };
-    const url = (p: number, big: boolean) => `${posters[p].base}-${big ? 960 : 480}.${format}`;
-
-    const show = (i: number, big: boolean) => {
-      const s = state[i];
-      const gen = ++s.gen;
-      const src = url(s.poster, big);
-      load(src).then(() => {
-        if (s.gen !== gen) return; // the slot has moved on
-        imgs[i].src = src;
-        imgs[i].style.opacity = "1";
-      });
-    };
-
-    const assign = (i: number, entry: number, forward: boolean) => {
-      const s = state[i];
-      s.entry = entry;
-      s.poster = entryAt(seq, entry);
-      s.big = false;
-      const p = posters[s.poster];
-      els[i].style.width = `${(height * p.aspect).toFixed(1)}px`;
-      lqips[i].style.backgroundImage = `url(${p.lqip})`;
-      imgs[i].style.opacity = "0";
-      imgs[i].alt = p.alt;
-      els[i].setAttribute("aria-label", `Open ${QUIZZERS_NAME}, poster ${s.poster + 1} of ${posters.length}`);
-      show(i, false);
-      load(url(entryAt(seq, entry + (forward ? pool : -pool)), false)); // what this slot shows next
-    };
-
-    const measure = () => {
-      vw = innerWidth;
-      vh = innerHeight;
-      height = Math.min(vh * 0.52, vw * 0.95);
-      root.style.setProperty("--qz-h", `${height.toFixed(1)}px`);
-      state.forEach((s, i) => {
-        if (s.poster >= 0) els[i].style.width = `${(height * posters[s.poster].aspect).toFixed(1)}px`;
-      });
-    };
-
-    let frames = 0, fpsAt = performance.now(), fps = 0, worst = 0, worstAt = performance.now();
-    const tick = (_t: number, deltaMs: number) => {
-      const dt = Math.min(deltaMs / 1000, 0.05);
-      const drift = still || pausedRef.current ? 0 : DRIFT;
-      velocity = Math.max(-V_MAX, Math.min(V_MAX, velocity));
-      cam += (velocity + drift) * dt;
-      velocity *= Math.exp(-DAMPING * dt);
-      if (Math.abs(velocity) < 0.5) velocity = 0;
-      const forward = velocity + drift >= 0;
-      // Far posters gather toward the vanishing point, so the plane is wider than the screen.
-      const spreadX = vw * (phone ? 1.1 : 1.5);
-      const spreadY = vh * (phone ? 0.9 : 1.15);
-
-      for (let i = 0; i < pool; i++) {
-        const slot = slots[i];
-        const s = slotAt(slot, i, pool, cam);
-        if (s.entry !== state[i].entry) assign(i, s.entry, forward);
-        if (!state[i].big && s.z < TUNNEL.nearSize * L) {
-          state[i].big = true;
-          show(i, true);
-        }
-        els[i].style.transform = `translate3d(${(slot.x * spreadX).toFixed(1)}px,${(slot.y * spreadY).toFixed(1)}px,${(-s.z).toFixed(1)}px) rotate(${slot.r.toFixed(2)}deg) translate(-50%,-50%)`;
-        els[i].style.opacity = s.opacity.toFixed(3);
-        near[i] = TUNNEL.perspective / (TUNNEL.perspective + s.z);
-        sx[i] = slot.x * spreadX * near[i];
-        sy[i] = slot.y * spreadY * near[i];
-        const isLive = s.opacity > 0.3 && Math.abs(sx[i]) < vw / 2 && Math.abs(sy[i]) < vh / 2;
-        if (isLive !== live[i]) {
-          live[i] = isLive;
-          els[i].style.pointerEvents = isLive ? "auto" : "none";
-        }
-      }
-
-      // Keyboard: the nearest poster is the field's tab stop; a focused poster that fades out hands
-      // focus to its nearest visible neighbour.
-      const focused = els.indexOf(document.activeElement as HTMLButtonElement);
-      if (focused < 0) setRoving(pick());
-      else if (!live[focused]) {
-        const next = pick(focused);
-        setRoving(next);
-        els[next]?.focus({ preventScroll: true });
-      }
-
-      // The title leaves on the first scroll and returns when the camera is back at the start.
-      const target = !touched || cam < 150 ? 1 : 0;
-      const step = dt / 0.4;
-      titleOpacity = target > titleOpacity ? Math.min(target, titleOpacity + step) : Math.max(target, titleOpacity - step);
-      title.current!.style.opacity = titleOpacity.toFixed(3);
-
-      if (debug.current) {
-        const now = performance.now();
-        frames++;
-        worst = Math.max(worst, deltaMs);
-        if (now - fpsAt >= 500) {
-          fps = (frames * 1000) / (now - fpsAt);
-          frames = 0;
-          fpsAt = now;
-        }
-        if (now - worstAt > 2000) {
-          worstAt = now;
-          worst = deltaMs;
-        }
-        const visible = state.filter((_, i) => Number(els[i].style.opacity) > 0.05).map((s) => s.poster);
-        debug.current.textContent = `N ${posters.length}  pool ${pool}  ${format}\ncam ${cam.toFixed(0)}  v ${velocity.toFixed(0)}\nfps ${fps.toFixed(0)}  worst ${worst.toFixed(1)}ms\nvisible ${visible.length}  repeats ${visible.length - new Set(visible).size}`;
-      }
-    };
-
-    // Input: everything becomes velocity.
-    const push = (dv: number) => {
-      touched = true;
-      velocity += dv;
-    };
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey) return; // pinch-zoom
-      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? vh : 1;
-      push(e.deltaY * unit * WHEEL_GAIN);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      const el = document.activeElement;
-      if (el && el !== document.body && !root.contains(el)) return; // keys belong to the focused control
-      const onPoster = els.indexOf(el as HTMLButtonElement);
-      if (onPoster >= 0 && (e.key === " " || e.key === "Enter")) return; // the button opens it
-      if (onPoster >= 0 && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-        e.preventDefault();
-        const next = pick(onPoster, e.key === "ArrowLeft" ? -1 : 1);
-        if (next >= 0) {
-          setRoving(next);
-          els[next].focus({ preventScroll: true });
-        }
-        return;
-      }
-      const dir ={ ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1, " ": e.shiftKey ? -1 : 1 }[e.key];
-      if (dir) {
-        e.preventDefault();
-        push(dir * KEY_STEP);
-      } else if (e.key === "Home") {
-        velocity = 0;
-        cam = 0;
-      }
-    };
-    let lastY = 0, lastT = 0, flick = 0, finger = -1;
-    let downX = 0, downY = 0, downT = 0;
-    const onDown = (e: PointerEvent) => {
-      if (e.pointerType === "mouse") return;
-      finger = e.pointerId;
-      lastY = downY = e.clientY;
-      downX = e.clientX;
-      lastT = downT = e.timeStamp;
-      flick = 0;
-      velocity = 0;
-      try {
-        root.setPointerCapture(e.pointerId);
-      } catch {
-        // Some synthetic or already-ended pointers cannot be captured; the drag still works.
-      }
-    };
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerId !== finger) return;
-      const dy = (lastY - e.clientY) * TOUCH_GAIN; // swipe up = forward
-      const dtMs = Math.max(1, e.timeStamp - lastT);
-      cam += dy;
-      touched = true;
-      flick = 0.7 * flick + 0.3 * ((dy / dtMs) * 1000);
-      lastY = e.clientY;
-      lastT = e.timeStamp;
-    };
-    const onUp = (e: PointerEvent) => {
-      if (e.pointerId !== finger) return;
-      finger = -1;
-      // A tap opens the poster under the finger (pointer capture keeps the click from reaching it).
-      if (Math.hypot(e.clientX - downX, e.clientY - downY) < 10 && e.timeStamp - downT < 500) {
-        const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest(".qz-poster");
-        open(els.indexOf(hit as HTMLButtonElement));
-        return;
-      }
-      if (e.timeStamp - lastT < 100) velocity = flick;
-    };
-
-    let gsapTicker: { remove: (fn: typeof tick) => void } | undefined;
-    let dead = false;
-    pauseScroll();
-    measure();
-    formatReady.then((f) => {
-      format = f;
-      return loadGsap();
-    }).then(({ gsap }) => {
-      if (dead) return;
-      gsap.ticker.add(tick);
-      gsapTicker = gsap.ticker;
-    });
-    addEventListener("resize", measure);
-    addEventListener("wheel", onWheel, { passive: true });
-    addEventListener("keydown", onKey);
-    root.addEventListener("pointerdown", onDown);
-    root.addEventListener("pointermove", onMove);
-    root.addEventListener("pointerup", onUp);
-    root.addEventListener("pointercancel", onUp);
-    return () => {
-      dead = true;
-      gsapTicker?.remove(tick);
-      resumeScroll();
-      removeEventListener("resize", measure);
-      removeEventListener("wheel", onWheel);
-      removeEventListener("keydown", onKey);
-      root.removeEventListener("pointerdown", onDown);
-      root.removeEventListener("pointermove", onMove);
-      root.removeEventListener("pointerup", onUp);
-      root.removeEventListener("pointercancel", onUp);
-      state.forEach((s) => s.gen++);
-      imgs.forEach((img) => img.removeAttribute("src"));
-    };
-  }, [pool, posters]);
-
-  const togglePause = () => {
-    const next = !paused;
-    setPaused(next);
-    try {
-      localStorage.setItem("qz-paused", next ? "1" : "0");
-    } catch {
-      // Private mode: the choice lasts for this visit.
+    /* cells */
+    const CELLS = L * N + 1;
+    const gPos = new Float32Array(CELLS * 16), gUV = new Float32Array(CELLS * 8), gInf = new Float32Array(CELLS * 12);
+    const idx = new Uint16Array(CELLS * 6);
+    for (let c = 0; c < CELLS; c++) {
+      const v = c * 4; idx.set([v, v + 1, v + 2, v, v + 2, v + 3], c * 6);
+      for (let q = 0; q < 4; q++) { gUV[(v + q) * 2] = q === 1 || q === 2 ? 1 : 0; gUV[(v + q) * 2 + 1] = q >= 2 ? 1 : 0; }
     }
-  };
+    const geo = new THREE.BufferGeometry();
+    const aPos = new THREE.BufferAttribute(gPos, 4).setUsage(THREE.DynamicDrawUsage);
+    const aInf = new THREE.BufferAttribute(gInf, 3).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("position", aPos); geo.setAttribute("aUV", new THREE.BufferAttribute(gUV, 2)); geo.setAttribute("aInf", aInf);
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
 
-  return createPortal(
-    <div ref={stage} className="qz qz-stage" data-theme="dark">
-      <div className="qz-field" role="group" aria-label="Posters. Left and right arrows move between them, up and down fly through.">
-        {Array.from({ length: pool }, (_, i) => (
-          <button key={i} type="button" tabIndex={-1} className="qz-poster" style={{ opacity: 0, pointerEvents: "none" }}>
-            <span className="qz-lqip" />
-            <img alt="" decoding="async" draggable={false} />
-          </button>
-        ))}
+    const cellMat = new THREE.RawShaderMaterial({
+      uniforms: { A0: { value: blank }, A1: { value: blank }, A2: { value: blank }, uT: { value: 0 } },
+      vertexShader: `precision highp float;attribute vec4 position;attribute vec2 aUV;attribute vec3 aInf;varying vec2 vUV;varying vec3 vI;
+ void main(){vUV=aUV;vI=aInf;gl_Position=position;}`,
+      fragmentShader: `precision highp float;uniform sampler2D A0,A1,A2;uniform float uT;varying vec2 vUV;varying vec3 vI;
+ #define INS ${INS}
+ void main(){
+  vec2 c=vUV;vec2 e=min(c,1.-c);float m=min(e.x,e.y);
+  float lit=vI.y;float on=step(0.,vI.x);
+  vec2 l=clamp((c-INS)/(1.-2.*INS),.012,.988);
+  float tile=max(vI.x,0.);float a=floor(tile/${PER}.);float ti=tile-a*${PER}.;
+  float col=mod(ti,12.),row=floor(ti/12.);
+  vec2 uv=vec2((col*${TW}.+(1.-l.x)*${TW}.)/${AS}.,1.-(row*${TH}.+(1.-l.y)*${TH}.)/${AS}.);
+  vec3 p0=texture2D(A0,uv).rgb,p1=texture2D(A1,uv).rgb,p2=texture2D(A2,uv).rgb;
+  vec3 p=a<.5?p0:(a<1.5?p1:p2);
+  vec2 q=l-.5;float cr=1.-smoothstep(.36,.62,length(q*vec2(1.,.85)));
+  p*=mix(.55,1.08,cr);
+  p*=.9+.1*sin(gl_FragCoord.y*1.7+uT*6.);
+  p+=.06*smoothstep(.25,0.,abs(l.x+l.y*.6-.55));
+  vec3 scr=mix(vec3(.025,.03,.035),p*lit,on);
+  float fog=clamp(vI.z,0.,1.);
+  vec3 bz=vec3(.05,.046,.042)*(.35+.65*fog);
+  float rim=smoothstep(INS*.55,INS,m)*(1.-smoothstep(INS,INS*1.02,m));
+  bz+=rim*.05*fog;bz*=.85+.3*smoothstep(0.,INS*.6,m);
+  float s=smoothstep(INS-.004,INS+.004,m);
+  gl_FragColor=vec4(mix(bz,scr,s),1.);}`,
+      depthTest: true, depthWrite: true, side: THREE.DoubleSide,
+    });
+    const cells = new THREE.Mesh(geo, cellMat); cells.frustumCulled = false;
+
+    [0, 1, 2].forEach((i) => ldr.load(`${basePath}atlas${i}.jpg`, (t) => {
+      t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      t.minFilter = THREE.LinearMipmapLinearFilter; loaded.push(t);
+      (cellMat.uniforms as any)["A" + i].value = t;
+    }));
+
+    /* the hole at the far end shows the tunnel again, turned: the loop folds into itself */
+    const holeMat = new THREE.RawShaderMaterial({
+      uniforms: { tP: { value: null }, uVP: { value: new THREE.Vector2() }, uHR: { value: 10 }, uSc: { value: 0.1 }, uRes: { value: new THREE.Vector2(1, 1) }, uRot: { value: 0.35 } },
+      vertexShader: `precision highp float;attribute vec3 position;void main(){gl_Position=vec4(position.xy,0.,1.);}`,
+      fragmentShader: `precision highp float;uniform sampler2D tP;uniform vec2 uVP,uRes;uniform float uHR,uSc,uRot;
+ void main(){vec2 d=gl_FragCoord.xy-uVP;float r=length(d);if(r>uHR)discard;
+  float cs=cos(-uRot),sn=sin(-uRot);vec2 q=vec2(d.x*cs-d.y*sn,d.x*sn+d.y*cs)/uSc;
+  vec2 uv=(q+uRes*.5)/uRes;vec3 c=texture2D(tP,uv).rgb*1.05;c*=smoothstep(uHR,uHR*.8,r)*.4+.6;gl_FragColor=vec4(c,1.);}`,
+      depthTest: false, depthWrite: false,
+    });
+    const quadGeo = new THREE.PlaneGeometry(2, 2);
+    const hole = new THREE.Mesh(quadGeo, holeMat); hole.frustumCulled = false; hole.renderOrder = -1;
+    const scene = new THREE.Scene(); scene.add(hole); scene.add(cells);
+    const cam = new THREE.Camera();
+
+    /* post: speed trails, then lens (barrel, fringe, vignette, grain) */
+    const vsQ = `precision highp float;attribute vec3 position;attribute vec2 uv;varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
+    const compMat = new THREE.RawShaderMaterial({
+      uniforms: { tS: { value: null }, tP: { value: null }, uTr: { value: 0 } }, vertexShader: vsQ,
+      fragmentShader: `precision highp float;uniform sampler2D tS,tP;uniform float uTr;varying vec2 vUv;void main(){vec3 a=texture2D(tS,vUv).rgb,b=texture2D(tP,vUv).rgb;gl_FragColor=vec4(max(a,b*uTr),1.);}`,
+      depthTest: false, depthWrite: false,
+    });
+    const blitMat = new THREE.RawShaderMaterial({
+      uniforms: { t: { value: null }, uT: { value: 0 }, uAsp: { value: 1 }, uV: { value: 0 } }, vertexShader: vsQ,
+      fragmentShader: `precision highp float;uniform sampler2D t;uniform float uT,uAsp,uV;varying vec2 vUv;
+ float hs(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+ void main(){vec2 c=vUv-.5;float r2=dot(c*vec2(uAsp,1.),c*vec2(uAsp,1.));vec2 u=.5+c*(.93+.12*r2);
+  float ca=.0025+.006*uV;vec3 col=vec3(texture2D(t,.5+(u-.5)*(1.+ca)).r,texture2D(t,u).g,texture2D(t,.5+(u-.5)*(1.-ca)).b);
+  col*=mix(.4,1.,smoothstep(1.1,.3,sqrt(r2)));col+=(hs(vUv*913.+uT)-.5)*.035;gl_FragColor=vec4(col,1.);}`,
+      depthTest: false, depthWrite: false,
+    });
+    const postScene = new THREE.Scene(), postQuad = new THREE.Mesh(quadGeo, compMat); postQuad.frustumCulled = false; postScene.add(postQuad);
+
+    /* render targets */
+    let W = 1, H = 1;
+    let rtS: THREE.WebGLRenderTarget, F0: THREE.WebGLRenderTarget, F1: THREE.WebGLRenderTarget;
+    const mkRT = (w: number, h: number, samples: number) =>
+      new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, samples } as any);
+    const resize = () => {
+      W = wrap.clientWidth || 1; H = wrap.clientHeight || 1;
+      renderer.setSize(W, H, false);
+      const w = Math.floor(W * DPR), h = Math.floor(H * DPR);
+      [rtS, F0, F1].forEach((r) => r && r.dispose());
+      rtS = mkRT(w, h, 4); F0 = mkRT(w, h, 0); F1 = mkRT(w, h, 0);
+      holeMat.uniforms.uRes.value.set(w, h); blitMat.uniforms.uAsp.value = W / H;
+    };
+    resize();
+    const ro = new ResizeObserver(resize); ro.observe(wrap);
+
+    /* input */
+    let s = 0, v = 0, mx = 0, my = 0, inside = false, px = -1, py = -1, sx = 0, sy = 0, rl = 0, spin = 0;
+    const auto = !reduce;
+    const onMove = (e: PointerEvent) => { const r = wrap.getBoundingClientRect(); px = e.clientX - r.left; py = e.clientY - r.top; mx = px / W * 2 - 1; my = py / H * 2 - 1; inside = true; };
+    const onLeave = () => { inside = false; px = -1; };
+    const onWheel = (e: WheelEvent) => { if (captureScroll) e.preventDefault(); v += Math.max(-60, Math.min(60, e.deltaY)) * 0.004; };
+    let ty = 0;
+    const onTS = (e: TouchEvent) => { ty = e.touches[0].clientY; };
+    const onTM = (e: TouchEvent) => { if (captureScroll) e.preventDefault(); const y = e.touches[0].clientY; v += (ty - y) * 0.008; ty = y; };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") { v += e.key === "ArrowUp" ? -1.2 : 1.2; }
+      // Enter opens a poster, unless a link or button has focus (Enter is theirs then).
+      if (e.key === "Enter" && (document.activeElement === document.body || !document.activeElement)) navigateRef.current(posterTarget(0));
+    };
+    // A click or tap opens the poster under it; the next frame's hit test decides which one.
+    let clickAt = false;
+    const onClick = (e: MouseEvent) => { const r = wrap.getBoundingClientRect(); px = e.clientX - r.left; py = e.clientY - r.top; clickAt = true; };
+    wrap.addEventListener("pointermove", onMove); wrap.addEventListener("pointerleave", onLeave); wrap.addEventListener("click", onClick);
+    wrap.addEventListener("wheel", onWheel, { passive: false });
+    wrap.addEventListener("touchstart", onTS, { passive: true }); wrap.addEventListener("touchmove", onTM, { passive: false });
+    window.addEventListener("keydown", onKey);
+
+    /* per-frame tunnel */
+    const X = new Float32Array(RINGS + 1), Y = new Float32Array(RINGS + 1), D = new Float32Array(RINGS + 1);
+    const pops = new Map<string, number>(); let hov: string | null = null;
+    const inQuad = (q: number[][], x: number, y: number) => {
+      let sg = 0;
+      for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4]; const c = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]); if (c === 0) continue; const n = c > 0 ? 1 : -1; if (sg === 0) sg = n; else if (n !== sg) return false; }
+      return true;
+    };
+    let last = performance.now(), t0 = last, lastDir = "", raf = 0;
+
+    const frame = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now; const T = (now - t0) / 1000;
+      if (auto) v += (1.15 - v) * dt * 0.8;
+      s += v * dt * 3; v *= Math.exp(-dt * 1.6); if (!reduce) spin += dt * (0.1 + v * 0.07);
+      const tx = inside ? mx * 0.7 : 0.4 * vn(s * 0.09, 1), tY = inside ? my * 0.55 : 0.3 * vn(s * 0.09 + 7, 2);
+      const ee = 1 - Math.exp(-dt * 2.2); sx += (tx - sx) * ee; sy += (tY - sy) * ee; rl += (-sx * 0.28 - rl) * ee;
+      const f = Math.min(W, H) * 0.68, i0 = Math.floor(s / SP) + 1, cr = Math.cos(rl), sr = Math.sin(rl);
+      let x = 0, y = 0, vx = 0, vy = 0, dp = 0;
+      for (let j = 0; j <= RINGS; j++) { const d = (i0 + j) * SP - s, st = d - dp, ramp = Math.min(1, d / 4); vx += sx * ramp * st; vy += sy * ramp * st; x += vx * st; y += vy * st; dp = d; X[j] = x; Y[j] = y; D[j] = d; }
+      const ia = Math.round(5 / SP), ax = X[ia] / D[ia] * 0.35, ay = Y[ia] / D[ia] * 0.35;
+      const corner = (j: number, a: number, t: number, rad: number, out: number[] | null, o: number, zk: number) => {
+        const d = D[j] + (D[j + 1] - D[j]) * t, ox = X[j] + (X[j + 1] - X[j]) * t - ax * d, oy = Y[j] + (Y[j + 1] - Y[j]) * t - ay * d;
+        const qx = (ox + rad * Math.cos(a)) / d, qy = (oy + rad * Math.sin(a)) / d, sxp = (qx * cr - qy * sr) * f, syp = (qx * sr + qy * cr) * f;
+        const zn = Math.max(-1, Math.min(1, ((d * zk) - 0.04) / 140 * 2 - 1));
+        gPos[o] = sxp / (W / 2) * d; gPos[o + 1] = -syp / (H / 2) * d; gPos[o + 2] = zn * d; gPos[o + 3] = d;
+        if (out) { out[0] = sxp + W / 2; out[1] = syp + H / 2; }
+      };
+      /* hover test on near screens */
+      let hit: string | null = null;
+      if (px >= 0) {
+        outer: for (let j = 0; j < L && D[j] < 12; j++) {
+          if (D[j] < 0.35) continue; const ring = i0 + j, tw = ring * 0.035 + spin;
+          for (let k = 0; k < N; k++) {
+            const c0 = k / N * TAU + tw, c1 = (k + 1) / N * TAU + tw, q = [[0, 0], [0, 0], [0, 0], [0, 0]], tmp = CELLS * 16 - 4;
+            corner(j, c0, 0, R, q[0], tmp, 1); corner(j, c1, 0, R, q[1], tmp, 1); corner(j, c1, 1, R, q[2], tmp, 1); corner(j, c0, 1, R, q[3], tmp, 1);
+            if (inQuad(q, px, py)) { hit = ring + "_" + k; break outer; }
+          }
+        }
+      }
+      hov = hit;
+      if (clickAt) {
+        clickAt = false;
+        if (hit) {
+          const [rs, ks] = hit.split("_").map(Number);
+          // Only screens that show a poster open (some cells are left dark).
+          if (hsh(rs, ks + 40) > 0.06) navigateRef.current(posterTarget((((rs * 37 + ks * 53 + Math.floor(hsh(rs, ks) * 11)) % NP) + NP) % NP));
+        }
+      }
+      if (hov && !pops.has(hov)) pops.set(hov, 0);
+      pops.forEach((val, key) => { const tgt = key === hov ? 1 : 0, nv = val + (tgt - val) * (1 - Math.exp(-dt * 8)); if (nv < 0.01 && tgt === 0) pops.delete(key); else pops.set(key, nv); });
+      let popCell: string | null = null, popAmt = 0; pops.forEach((val, key) => { if (val > popAmt) { popAmt = val; popCell = key; } });
+      /* fill cells */
+      for (let j = 0; j < L; j++) {
+        const ring = i0 + j, d = D[j], tw = ring * 0.035 + spin, fog = 0.3 + 0.7 * Math.exp(-d * 0.035);
+        const wave = 0.6 + 0.85 * Math.pow(0.5 + 0.5 * Math.sin(d * 0.55 + T * 5), 6);
+        for (let k = 0; k < N; k++) {
+          const c = j * N + k, o = c * 16, io = c * 12;
+          if (d < 0.08) { gPos.fill(0, o, o + 16); continue; }
+          const c0 = k / N * TAU + tw, c1 = (k + 1) / N * TAU + tw;
+          corner(j, c0, 0, R, null, o, 1); corner(j, c1, 0, R, null, o + 4, 1); corner(j, c1, 1, R, null, o + 8, 1); corner(j, c0, 1, R, null, o + 12, 1);
+          const r1 = hsh(ring, k), on = hsh(ring, k + 40) > 0.06;
+          const tile = (((ring * 37 + k * 53 + Math.floor(r1 * 11)) % NP) + NP) % NP;
+          const fl = 0.82 + 0.18 * Math.sin(T * 3 * (1 + r1 * 4) + r1 * 20);
+          const lit = Math.min(1.5, (1.05 + 0.4 * hsh(ring, k + 9)) * fog * fl * wave);
+          for (let q = 0; q < 4; q++) { gInf[io + q * 3] = on ? tile : -1; gInf[io + q * 3 + 1] = lit; gInf[io + q * 3 + 2] = fog; }
+        }
+      }
+      /* the hovered screen pulls forward out of the wall */
+      const po = (CELLS - 1) * 16, pio = (CELLS - 1) * 12;
+      gPos.fill(0, po, po + 16);
+      if (popCell && popAmt > 0.01) {
+        const [rs, ks] = (popCell as string).split("_").map(Number), j = rs - i0;
+        if (j >= 0 && j < L && D[j] > 0.2) {
+          const tw = rs * 0.035 + spin, rad = R * (1 - 0.2 * popAmt), grow = 0.06 * popAmt;
+          const c0 = (ks - grow) / N * TAU + tw, c1 = (ks + 1 + grow) / N * TAU + tw, ta = -grow * 1.4, tb = 1 + grow * 1.4;
+          corner(j, c0, ta, rad, null, po, 0.9); corner(j, c1, ta, rad, null, po + 4, 0.9); corner(j, c1, tb, rad, null, po + 8, 0.9); corner(j, c0, tb, rad, null, po + 12, 0.9);
+          const r1 = hsh(rs, ks), on = hsh(rs, ks + 40) > 0.06, tile = (((rs * 37 + ks * 53 + Math.floor(r1 * 11)) % NP) + NP) % NP;
+          for (let q = 0; q < 4; q++) { gInf[pio + q * 3] = on ? tile : -1; gInf[pio + q * 3 + 1] = 1.15 + 0.25 * popAmt; gInf[pio + q * 3 + 2] = 1; }
+        }
+      }
+      cv.style.cursor = hov ? "pointer" : "crosshair";
+      aPos.needsUpdate = true; aInf.needsUpdate = true;
+      /* hole */
+      const dl = D[L], ox = X[L] - ax * dl, oy = Y[L] - ay * dl, qx = ox / dl, qy = oy / dl;
+      const vpx = (qx * cr - qy * sr) * f + W / 2, vpy = (qx * sr + qy * cr) * f + H / 2, hr = R / dl * f * 1.04;
+      holeMat.uniforms.uVP.value.set(vpx * DPR, (H - vpy) * DPR); holeMat.uniforms.uHR.value = hr * DPR; holeMat.uniforms.uSc.value = hr * 2.3 / Math.min(W, H);
+      holeMat.uniforms.tP.value = F1.texture; cellMat.uniforms.uT.value = T;
+      renderer.setRenderTarget(rtS); renderer.render(scene, cam);
+      postQuad.material = compMat; compMat.uniforms.tS.value = rtS.texture; compMat.uniforms.tP.value = F1.texture; compMat.uniforms.uTr.value = reduce ? 0 : Math.min(0.6, Math.abs(v) * 0.22);
+      renderer.setRenderTarget(F0); renderer.render(postScene, cam);
+      postQuad.material = blitMat; blitMat.uniforms.t.value = F0.texture; blitMat.uniforms.uT.value = T % 50; blitMat.uniforms.uV.value = Math.min(1, Math.abs(v) / 2.5);
+      renderer.setRenderTarget(null); renderer.render(postScene, cam);
+      const tmp = F0; F0 = F1; F1 = tmp;
+      const dir = Math.hypot(sx, sy) < 0.08 ? "Straight ahead" : (Math.abs(sx) > Math.abs(sy) ? (sx > 0 ? "Bending right" : "Bending left") : (sy > 0 ? "Bending down" : "Bending up"));
+      const txt = (inside ? "Following you · " : "Drifting · ") + dir;
+      if (txt !== lastDir) { lastDir = txt; setDirText(txt); }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame((t) => { last = t; t0 = t; frame(t); });
+
+    return () => {
+      cancelAnimationFrame(raf); ro.disconnect();
+      wrap.removeEventListener("pointermove", onMove); wrap.removeEventListener("pointerleave", onLeave); wrap.removeEventListener("click", onClick);
+      wrap.removeEventListener("wheel", onWheel); wrap.removeEventListener("touchstart", onTS); wrap.removeEventListener("touchmove", onTM);
+      window.removeEventListener("keydown", onKey);
+      [rtS, F0, F1].forEach((r) => r && r.dispose());
+      geo.dispose(); quadGeo.dispose(); cellMat.dispose(); holeMat.dispose(); compMat.dispose(); blitMat.dispose();
+      loaded.forEach((t) => t.dispose()); blank.dispose(); renderer.dispose();
+    };
+  }, [basePath, posterCount, captureScroll]);
+
+  const hud: CSSProperties = { position: "absolute", pointerEvents: "none", fontSize: 13, letterSpacing: ".04em", textShadow: "0 1px 8px #000", color: "#efe6d2" };
+  return (
+    <div ref={wrapRef} className={className} data-lenis-prevent
+      style={{ position: fullscreen ? "fixed" : "relative", inset: fullscreen ? 0 : undefined, width: "100%", height: fullscreen ? "100dvh" : "100%", background: "#000", overflow: "hidden", touchAction: "none" }}>
+      <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", cursor: "crosshair" }} />
+      {noGL && <div style={{ ...hud, inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#9a9285" }}>This tunnel needs WebGL, which this browser has switched off.</div>}
+      {/* below the site's NavBar (72px desktop, 56px phones) */}
+      <div className="top-[88px] max-md:top-[72px]" style={{ ...hud, left: 20 }}>{QUIZZERS_NAME}</div>
+      <div className="top-[88px] max-md:top-[72px]" style={{ ...hud, right: 20, color: "#9a9285" }}>{posterCount} posters, no end</div>
+      <div style={{ ...hud, bottom: 18, left: 20 }}>
+        <h1 style={{ font: "400 clamp(34px,5vw,64px)/1 'Handlee','Segoe Print',cursive", margin: "0 0 6px" }}>{title}</h1>
+        <p style={{ margin: 0, color: "#c9bfa9", fontFamily: "'Antic Slab',Georgia,serif" }}>{subtitle}</p>
       </div>
-      <div className="qz-vignette" aria-hidden="true" />
-      <div className="qz-grain" aria-hidden="true" />
-      <h1 ref={title} className="qz-title">
-        {QUIZZERS_NAME}
-      </h1>
-      <button type="button" className="qz-pause" aria-pressed={paused} onClick={togglePause}>
-        {paused ? "Play motion" : "Pause motion"}
-      </button>
-      {showDebug && <pre ref={debug} className="qz-debug" />}
-    </div>,
-    document.body,
+      {/* collides with the subtitle on phones */}
+      <div className="max-md:hidden" style={{ ...hud, bottom: 18, right: 20, color: "#9a9285" }}>{dirText}</div>
+    </div>
   );
 }

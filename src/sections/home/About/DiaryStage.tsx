@@ -3,11 +3,10 @@ import ScrollRail from "@/components/ScrollRail";
 import { PLACEHOLDER as P } from "@/content/placeholders";
 import { useGsap } from "@/lib/gsap";
 import { lenis } from "@/lib/smooth";
-import { BEATS, BEAT_NAMES, LENGTH, SETTLE, beatAt } from "./beats";
+import { BEATS, BEAT_NAMES, FOCUS, LENGTH, SETTLE, beatAt } from "./beats";
 import Cursor from "./Cursor";
 import DiaryBook, { BOOK_H, BOOK_W, HINGE_X, PAGE_H, PAGE_W, RIM, SPINE_W } from "./DiaryBook";
 import ReadPiece from "./ReadPiece";
-import Spotlight from "./Spotlight";
 import TopBar, { type TopBarHandle } from "./TopBar";
 
 // The Club Diary: six beats on scroll. A dim room, one book, a camera that moves over it, a pen line
@@ -18,8 +17,11 @@ import TopBar, { type TopBarHandle } from "./TopBar";
 // timeline, scrubbed by ScrollTrigger with a smoothed scrub, drives everything. The scroll itself is
 // never taken over.
 //
+// Depth of field: the scroll is the only thing that moves focus. Every `data-focus` group in the book sits
+// soft and dim, resolves while the camera dollies to it and softens when the camera leaves (FOCUS, beats.ts).
+//
 // Layers, back to front: room (ground) > lens (blur on entry, perspective) > camera > book (+ pen lines)
-// > veil with the spotlight > hint, top bar.
+// > veil (a fixed vignette and lamp) > hint, top bar.
 
 const BAR_AT = 1.6; // when the top bar arrives
 
@@ -35,6 +37,7 @@ export default function DiaryStage() {
   const [coverOn, setCoverOn] = useState(false); // the diary has risen: "CLS" may type itself, once
   const [writing, setWriting] = useState(false); // beat 5 on screen: the member line may type itself
   const [beat, setBeat] = useState(0); // the beat on screen (the rail's current stop)
+  const [turning, setTurning] = useState<number[]>([]); // the leaves turning now: drawn as bowing paper (Bend.tsx)
   const time = useRef(0); // where the timeline is, in screens
 
   // Scroll the page to timeline time t (the scroll is the only clock; the scene is never animated directly).
@@ -54,6 +57,11 @@ export default function DiaryStage() {
   };
   // Focus follows the content: tabbing to a tab, a photo or the torn page brings its beat on screen.
   const onFocus = (e: FocusEvent) => {
+    const f = FOCUS[(e.target as Element).closest("[data-focus]")?.getAttribute("data-focus") ?? ""];
+    if (f) { // a soft group: bring it into focus, unless it already is
+      if (time.current < f[0] + f[1] - 0.05 || time.current > f[2]) scrollToTime(f[0] + f[1]);
+      return;
+    }
     const n = Number((e.target as Element).closest("[data-beat]")?.getAttribute("data-beat"));
     if (n >= 1 && n - 1 !== beat) jump(n - 1);
   };
@@ -148,9 +156,58 @@ export default function DiaryStage() {
       };
       // Fade a spread's line as its page turns away (and bring it back when scrolling up).
       const fade = (id: string, at: number) => tl.to(pen(id), { opacity: 0, duration: 0.2 }, at);
-      const turn = (i: number, at: number) => tl.to(leaves[i], { rotationY: -180, duration: 0.4, ease: "power1.inOut" }, at);
+      // One leaf turning (to -180 = onto the left pile, to 0 = back onto the right). Paper isn't a plank:
+      // it eases in and out, lifts off the stack on the way, darkens towards its free edge
+      // (.diary-shade) and throws a shadow on the page it passes over (.diary-cast), right pile first on a
+      // forward turn, left first on the way back. All of it rides the one scrubbed timeline.
+      // Paper leaves (1 up; the cover is a board) also bow: --bend on the leaf (see bow() below) is what Bend.tsx's
+      // strips read. Bend.tsx only mounts while the leaf is in bendWin: its turn plus a beat either side.
+      const bendWin: [number, number, number][] = [];
+      const flip = (i: number, to: number, at: number, dur: number) => {
+        const leaf = leaves[i];
+        // The bow follows the page's real angle (p: 0 flat on the right, 1 flat on the left) as sin(pi p), with the
+        // curl sized so its lag is always smaller than the angle the page has turned through. So the free edge
+        // trails the spine but never dips below the pile it is leaving or landing on (crossing planes would show
+        // other pages through this one).
+        const dir = to < 0 ? 1 : -1;
+        const bow = () => {
+          const p = Math.abs(gsap.getProperty(leaf, "rotationY") as number) / 180;
+          leaf.style.setProperty("--bend", String(dir * Math.sin(Math.PI * p)));
+        };
+        if (i > 0) bendWin.push([i, at, at + dur]);
+        const shade = leaf.querySelectorAll(".diary-shade");
+        const cast = (side: string) => el.querySelector(`.diary-cast[data-leaf="${i}"][data-side="${side}"]`)!;
+        const [first, second] = to < 0 ? [cast("r"), cast("l")] : [cast("l"), cast("r")];
+        const h = dur / 2;
+        tl.to(leaf, { rotationY: to, duration: dur, ease: "sine.inOut", onUpdate: i > 0 ? bow : undefined }, at)
+          .to(leaf, { z: 18, duration: h, ease: "sine.out" }, at) // straight up off the pile: a tilt would cut through the pages below
+          .to(leaf, { z: 0, duration: h, ease: "sine.in" }, at + h)
+          .to(shade, { opacity: 1, duration: h, ease: "sine.out" }, at)
+          .to(shade, { opacity: 0, duration: h, ease: "sine.in" }, at + h)
+          .to(first, { opacity: 1, duration: dur * 0.3, ease: "sine.out" }, at)
+          .to(first, { opacity: 0, duration: dur * 0.25, ease: "sine.in" }, at + dur * 0.3)
+          .to(second, { opacity: 1, duration: dur * 0.25, ease: "sine.out" }, at + dur * 0.4)
+          .to(second, { opacity: 0, duration: dur * 0.35, ease: "sine.in" }, at + dur * 0.65);
+      };
+      const turn = (i: number, at: number) => flip(i, -180, at, 0.55);
 
       tl.fromTo(leaves, { rotationY: 0 }, { rotationY: 0, duration: 0.01 }, 0);
+
+      // Depth of field. A group is soft (blur by tier, dimmed) until its stop: it resolves, then drops the filter
+      // (a blur(0) filter still costs a pass), and softens again when the camera leaves. The CSS in components.css
+      // gives the page clones (Bend.tsx) the same soft look, so a turning page doesn't pop sharp.
+      const BLUR = { near: 3, mid: 5 } as const;
+      const soft = (_: number, g: Element) => `blur(${BLUR[(g.getAttribute("data-tier") as keyof typeof BLUR) ?? "near"]}px) brightness(0.82)`;
+      const sharp = "blur(0px) brightness(1)";
+      const groups = (id: string) => el.querySelectorAll(`[data-focus="${id}"]`);
+      gsap.set(el.querySelectorAll("[data-focus]"), { filter: soft });
+      Object.entries(FOCUS).forEach(([id, [from, dur, away, awayDur]]) => {
+        const g = groups(id);
+        tl.to(g, { filter: sharp, duration: dur, ease: "power2.out" }, from)
+          .set(g, { filter: "none" }, from + dur)
+          .set(g, { filter: sharp }, away)
+          .to(g, { filter: soft, duration: awayDur, ease: "power2.in" }, away);
+      });
 
       // Beat 1 — Founding. The closed book rises from the bottom right, tilted and out of focus.
       tl.fromTo(
@@ -162,8 +219,8 @@ export default function DiaryStage() {
         // blur(0px) still costs a render pass over the whole scene: drop the filter once sharp
         .set(lens, { filter: "none" }, 0.9);
       // the cover opens while the camera pulls back to the whole spread; then in to the title and down
-      tl.to(leaves[0], { rotationY: -180, duration: 0.5, ease: "power1.inOut" }, 1)
-        .to(cam, { ...pose(HINGE_X, BOOK_H / 2, fit, 10, -2), duration: 0.5 }, 1)
+      flip(0, -180, 1, 0.6);
+      tl.to(cam, { ...pose(HINGE_X, BOOK_H / 2, fit, 10, -2), duration: 0.5 }, 1)
         .to(cam, { ...pose(leftPageX - 40, 420, close, 4, -1), duration: 0.7 }, 1.5)
         .to(cam, { ...pose(leftPageX, 900, close, 3, 0), duration: 0.6 }, 2.2);
       draw("a", 1.6, 1.2);
@@ -172,7 +229,8 @@ export default function DiaryStage() {
       const b2 = BEATS[1];
       tl.to(cam, { ...back, duration: 0.8 }, b2 - 0.1);
       fade("a", b2);
-      tl.to(leaves.slice(1, 4), { rotationY: -180, duration: 0.35, stagger: 0.18, ease: "power1.inOut" }, b2);
+      // the years flick over in a loose, overlapping run
+      [1, 2, 3].forEach((i, k) => flip(i, -180, b2 + 0.05 + k * 0.14, 0.5));
       tl.to(cam, { ...pose(560, 560, k(close, 0.85), 3, 0), duration: 0.6 }, b2 + 0.7).to(
         cam,
         { ...pose(1760, 560, k(close, 0.85), 3, -1), duration: 0.6 },
@@ -184,7 +242,7 @@ export default function DiaryStage() {
       const b3 = BEATS[2];
       tl.to(cam, { ...back, duration: 0.4 }, b3);
       fade("b", b3 + 0.05);
-      turn(4, b3 + 0.05);
+      turn(4, b3 + 0.12); // the camera pulls back first, then the page goes
       tl.to(cam, { ...pose(HINGE_X + 120, 400, k(close, 0.95), 4, 0), duration: 0.45 }, b3 + 0.45).to(
         cam,
         { ...pose(1880, 600, k(close, 0.8), 4, -1), duration: 0.5 },
@@ -197,7 +255,7 @@ export default function DiaryStage() {
       const b4 = BEATS[3];
       tl.to(cam, { ...back, duration: 0.4 }, b4);
       fade("c", b4 + 0.05);
-      turn(5, b4 + 0.05);
+      turn(5, b4 + 0.12);
       tl.to(cam, { ...pose(500, 640, k(close, 0.85), 3, 1), duration: 0.5 }, b4 + 0.45).to(
         cam,
         { ...pose(1600, 640, k(close, 0.8), 3, -1), duration: 0.5 },
@@ -210,7 +268,7 @@ export default function DiaryStage() {
       const b5 = BEATS[4];
       tl.to(cam, { ...back, duration: 0.4 }, b5);
       fade("d", b5 + 0.05);
-      turn(6, b5 + 0.05);
+      turn(6, b5 + 0.12);
       tl.to(cam, { ...pose(500, 640, k(close, 0.9), 3, 0), duration: 0.5 }, b5 + 0.45).to(
         cam,
         { ...pose(1500, 600, k(close, 0.85), 3, 0), duration: 0.45 },
@@ -221,19 +279,30 @@ export default function DiaryStage() {
       // Beat 6 — Close. Every leaf turns back, the cover shuts, and the pen writes the closing line on it.
       const b6 = BEATS[5];
       fade("e", b6);
-      tl.to([...leaves].reverse(), { rotationY: 0, duration: 0.3, stagger: 0.06, ease: "power1.inOut" }, b6 + 0.05).to(
-        cam,
-        { ...pose(rightPageX, BOOK_H / 2 + 20, half, 12, -3), duration: 0.6 },
-        b6 + 0.05,
-      );
+      [...leaves.keys()].reverse().forEach((i, k) => flip(i, 0, b6 + 0.05 + k * 0.05, 0.34));
+      tl.to(cam, { ...pose(rightPageX, BOOK_H / 2 + 20, half, 12, -3), duration: 0.6 }, b6 + 0.05);
       tl.to(".diary-tape", { opacity: 1, duration: 0.1 }, b6 + 0.6);
       draw("f", b6 + 0.65, 0.75);
       tl.to(".diary-tagline", { clipPath: "inset(0 0% 0 0)", duration: 0.6 }, b6 + 0.7).to(".diary-keep", { opacity: 1, duration: 0.15 }, b6 + 1.25);
 
-      // Stickers drift and tilt slowly with the scroll, each at its own rate (they also get real 3D parallax).
-      tl.to(".diary-sticker", { y: (i: number) => [-90, 70, -60, 50][i % 4], rotation: (i: number) => [8, -6, 10, -8][i % 4], duration: LENGTH }, 0);
+      // The timeline's length was set by the stickers' drift tween (LENGTH); keep it, so scroll progress maps to
+      // the same screens as BEATS and SETTLE.
+      tl.set({}, {}, LENGTH);
 
-      return () => el.setAttribute("data-diary-static", "");
+      // Mount the bowing strips for the leaves about to turn / turning (the timeline's own time, which trails the scroll).
+      let lastTurning = "";
+      tl.eventCallback("onUpdate", () => {
+        const now = tl.time();
+        const ids = bendWin.filter(([, a, b]) => now > a - 0.15 && now < b + 0.05).map(([i]) => i);
+        const key = ids.join();
+        if (key !== lastTurning) { lastTurning = key; setTurning(ids); }
+      });
+
+      return () => {
+        el.setAttribute("data-diary-static", "");
+        leaves.forEach((l) => l.style.removeProperty("--bend"));
+        setTurning([]);
+      };
     });
   });
 
@@ -254,11 +323,11 @@ export default function DiaryStage() {
               transform: `scale(${pose.scale}) rotateX(${pose.rotateX}deg) rotateZ(${pose.rotateZ}deg)`,
             }}
           >
-            <DiaryBook writing={writing} cover={coverOn} />
+            <DiaryBook writing={writing} cover={coverOn} turning={turning} />
           </div>
         </div>
 
-        <Spotlight />
+        <div aria-hidden="true" className="diary-veil absolute inset-0 pointer-events-none" />
 
         <TopBar ref={bar} />
         <Cursor />

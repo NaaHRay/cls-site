@@ -25,7 +25,9 @@ const router = createBrowserRouter([
       { path: "/sub-clubs", lazy: stub("Sub-clubs") },
       { path: "/sub-clubs/quizzers-circuit", lazy: { Component: async () => (await import("@/features/quizzers/PosterTunnel")).default } },
       { path: "/sub-clubs/quizzers-circuit/about", lazy: { Component: async () => (await import("@/features/quizzers/QuizzersAbout")).default } },
+      { path: "/sub-clubs/writers-guild", lazy: { Component: async () => (await import("@/features/writers/WritersGuild")).default } },
       { path: "/sub-clubs/:slug", lazy: stub() },
+      { path: "/join", lazy: stub("Join CLS") },
       { path: "/editorial-board", lazy: { Component: async () => (await import("@/pages/EditorialBoard")).default } },
       // Dev-only component review page.
       ...(import.meta.env.DEV

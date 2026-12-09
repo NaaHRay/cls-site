@@ -35,7 +35,8 @@ export function loadGsap() {
  */
 export function useGsap(
   scope: RefObject<HTMLElement | null>,
-  setup: (g: { gsap: Gsap; ScrollTrigger: ST }, el: HTMLElement) => void,
+  /** May return a cleanup; gsap.context calls it on revert (for listeners GSAP does not track). */
+  setup: (g: { gsap: Gsap; ScrollTrigger: ST }, el: HTMLElement) => void | (() => void),
 ) {
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;

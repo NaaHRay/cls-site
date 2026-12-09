@@ -4,6 +4,8 @@ import { useState } from "react";
 import { PROJECTS } from "./art";
 import Intro from "./Intro";
 import Stage from "./Stage";
+import ClubScroll from "@/components/club-scroll/ClubScroll";
+import { writers } from "@/content/clubs";
 
 export default function WritersGuild() {
   const [gl, setGl] = useState(true);
@@ -32,6 +34,7 @@ export default function WritersGuild() {
           ))}
         </div>
       </div>
+      <ClubScroll club={writers} />
     </>
   );
 }

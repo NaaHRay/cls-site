@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { Link, useNavigate } from "react-router";
 import { QUIZZERS_ABOUT as C, QUIZZERS_NAME, QUIZZERS_PATH } from "@/content/quizzers/copy";
+import ClubScroll from "@/components/club-scroll/ClubScroll";
+import { quizzers } from "@/content/clubs";
 import "./quizzers.css";
 
 // The page a poster opens: hero, description, closing. Back, browser Back and Escape all return to
@@ -31,6 +33,9 @@ export default function QuizzersAbout() {
           </p>
         ))}
       </section>
+      <div className="-mx-7 mt-8 max-md:-mx-4">
+        <ClubScroll club={quizzers} />
+      </div>
       <footer className="mt-9 max-md:mt-8">
         <h2 className="t-h2">{C.closingHeading}</h2>
         <ul className="mt-5 flex flex-wrap gap-6">

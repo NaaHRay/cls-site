@@ -28,7 +28,7 @@ interface TextProps {
 }
 
 // Ref interface to allow external control of the animation
-export interface VerticalCutRevealRef {
+interface VerticalCutRevealRef {
   startAnimation: () => void
   reset: () => void
 }

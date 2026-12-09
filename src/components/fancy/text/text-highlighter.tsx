@@ -75,7 +75,7 @@ export type TextHighlighterRef = {
   reset: () => void
 }
 
-export const TextHighlighter = forwardRef<
+const TextHighlighter = forwardRef<
   TextHighlighterRef,
   TextHighlighterProps
 >(
