@@ -1,10 +1,10 @@
 import { memo, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
 import DragElements from "@/components/fancy/blocks/drag-elements";
+import BendFace from "./Bend";
 import { PLACEHOLDER as P } from "@/content/placeholders";
-import { HangTag, NudgeFrame, Polaroid, SpineCard, Stamp, StatBox, TAB_Y, Tabs, TornStack } from "./objects";
+import { HangTag, NudgeFrame, Polaroid, SpineCard, Stamp, StatBox, TAB_Y, Tabs, TornStack, near } from "./objects";
 import { openPiece } from "./ReadPiece";
-import Stickers from "./Stickers";
 
 // The diary as a real book, in "book units": sized for the camera's closest view (scale 1 = crisp text).
 //
@@ -32,10 +32,12 @@ function Paper({ fold, open, children }: { fold: "left" | "right"; open?: boolea
     <div
       data-theme="light"
       data-paper=""
-      className={`relative bg-ground text-ink ${open ? "" : "overflow-hidden"}`}
+      className={`relative isolate bg-ground text-ink ${open ? "" : "overflow-hidden"}`}
       style={{ width: PAGE_W, height: PAGE_H, padding: "88px 96px" }}
     >
-      {/* the paper's fold beside the spine: a flat darker band (no gradients in this system) */}
+      {/* the paper's own fibres, under the writing */}
+      <span aria-hidden="true" className="diary-fibre absolute inset-0 -z-10 pointer-events-none" />
+      {/* the paper's fold beside the spine: a flat darker band */}
       <span aria-hidden="true" className={`absolute inset-y-0 w-[28px] bg-ground-inset ${fold === "right" ? "right-0" : "left-0"}`} />
       {children}
     </div>
@@ -61,11 +63,14 @@ function Ruled({ bottom = 120, count = 5 }: { bottom?: number; count?: number })
   );
 }
 
-const face = (back: boolean): CSSProperties => ({
+const face = (back: boolean, bend?: boolean): CSSProperties => ({
   position: "absolute",
   inset: 0,
   backfaceVisibility: "hidden",
   WebkitBackfaceVisibility: "hidden",
+  // Only while the page bows (see Bend.tsx): its strips need the face to be a 3D space of its own. At rest the
+  // face stays flat, so its hidden back face keeps hiding the page's content too.
+  transformStyle: bend ? "preserve-3d" : undefined,
   // A pixel apart in depth, so the face pointing at the viewer is also the one under the pointer
   // (Chrome still hit-tests a hidden back face that sits in the same plane).
   transform: back ? "rotateY(180deg) translateZ(1px)" : "translateZ(1px)",
@@ -79,7 +84,9 @@ const face = (back: boolean): CSSProperties => ({
  * leaf's own space, so once turned the order flips like real paper (the first leaf turned ends at the
  * bottom of the left-hand pile). The static view opens the cover with CSS ([data-diary-static]).
  */
-function Leaf({ index, z, front, back, turned }: { index: number; z: number; front: ReactNode; back: ReactNode; turned?: boolean }) {
+function Leaf({ index, z, front, back, turned, bend }: { index: number; z: number; front: ReactNode; back: ReactNode; turned?: boolean; bend?: boolean }) {
+  // While `bend` is on, the page is drawn as bowing strips (Bend.tsx) and the real face hides behind them.
+  const flat = (node: ReactNode) => <div style={bend ? { visibility: "hidden" } : undefined}>{node}</div>;
   return (
     <div
       data-leaf={index}
@@ -88,20 +95,31 @@ function Leaf({ index, z, front, back, turned }: { index: number; z: number; fro
       style={{ left: HINGE_X, top: RIM, width: PAGE_W + HALF, height: PAGE_H, transformOrigin: "left center", transformStyle: "preserve-3d", pointerEvents: "none", ...(turned === undefined ? {} : { transform: `rotateY(${turned ? -180 : 0}deg)`, transition: "transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1)" }) }}
     >
       <div className="absolute inset-0" style={{ transformStyle: "preserve-3d", transform: `translateZ(${z}px)`, pointerEvents: "none" }}>
-        <div style={face(false)}>{front}</div>
-        <div style={face(true)}>{back}</div>
+        <div style={face(false, bend)} data-bending={bend || undefined}>
+          {flat(front)}
+          {bend && <BendFace dir={1} width={PAGE_W + HALF} height={PAGE_H} pad={HALF}>{front}</BendFace>}
+          <span aria-hidden="true" className="diary-shade" data-side="front" />
+        </div>
+        <div style={face(true, bend)} data-bending={bend || undefined}>
+          {flat(back)}
+          {bend && <BendFace dir={-1} width={PAGE_W + HALF} height={PAGE_H} pad={HALF}>{back}</BendFace>}
+          <span aria-hidden="true" className="diary-shade" data-side="back" />
+        </div>
       </div>
     </div>
   );
 }
 
-// The cover board, bleeding past the page on the three outer edges.
+// The cover board, bleeding past the page on the three outer edges. The front board also laps LAP over the spine, so
+// the pages under it (a little lower in depth) can never slide out past its left edge when the camera tilts.
+const LAP = 22;
 function CoverBoard({ side, children }: { side: "front" | "back"; children?: ReactNode }) {
   return (
     <div
-      className="absolute bg-ground-deep rounded-sm"
-      style={{ top: -RIM, bottom: -RIM, left: side === "front" ? HALF : -RIM, right: side === "front" ? -RIM : HALF }}
+      className="diary-board absolute bg-ground-deep"
+      style={{ top: -RIM, bottom: -RIM, left: side === "front" ? HALF - LAP : -RIM, right: side === "front" ? -RIM : HALF }}
     >
+      <span aria-hidden="true" className="diary-leather absolute inset-0 pointer-events-none" />
       {children}
     </div>
   );
@@ -115,15 +133,15 @@ function Entry1Left() {
   return (
     <Paper fold="right">
       <Header label={P.entry1.label} aside={P.entry1.aside} />
-      <p className="font-handlee text-leaf-text text-[44px] mt-[120px] -rotate-2">{P.founding.penNote}</p>
-      <h2 className="font-handlee text-[104px] leading-[1.05] mt-[16px] max-w-[760px]">{P.founding.title}</h2>
-      <div className="flex items-end gap-[40px] mt-[56px]">
+      <p className="font-handlee text-leaf-text text-[44px] mt-[120px] -rotate-2" {...near("title")}>{P.founding.penNote}</p>
+      <h2 className="font-handlee text-[104px] leading-[1.05] mt-[16px] max-w-[760px]" {...near("title")}>{P.founding.title}</h2>
+      <div className="flex items-end gap-[40px] mt-[56px]" {...near("title")}>
         <span className="font-finesse-flair text-rose text-[260px] leading-[0.9]" aria-hidden="true">
           2006
         </span>
         <span className="font-handlee text-rose-text text-[40px] -rotate-2 mb-[32px]">{P.founding.margin}</span>
       </div>
-      <p className={`${body} text-ink mt-[48px] max-w-[700px]`}>{P.founding.body}</p>
+      <p className={`${body} text-ink mt-[48px] max-w-[700px]`} {...near("body", "mid")}>{P.founding.body}</p>
     </Paper>
   );
 }
@@ -143,7 +161,7 @@ function YearPage({ fold, n }: { fold: "left" | "right"; n: number }) {
   return (
     <Paper fold={fold}>
       <Header label={P.entry2.label} aside={P.entry2.aside} />
-      <p aria-hidden="true" className="font-antic-slab text-[64px] text-ink-faint mt-[200px]">{`[year ${n}]`}</p>
+      <p aria-hidden="true" className="font-antic-slab text-[64px] text-ink-faint mt-[200px]">{P.evolution.years[n - 1].year}</p>
       <Ruled count={9} bottom={160} />
     </Paper>
   );
@@ -158,13 +176,13 @@ function Entry2Left() {
       <Header label={P.entry2.label} aside={P.entry2.aside} />
       <ol>
         {P.evolution.years.map((y, i) => (
-          <li key={i} className="absolute left-[96px] right-[96px] flex items-baseline" style={{ top: YEAR_ROWS_Y[i] - RIM - 30 }}>
+          <li key={i} className="absolute left-[96px] right-[96px] flex items-baseline" style={{ top: YEAR_ROWS_Y[i] - RIM - 30 }} {...near("years")}>
             <span className="font-antic-slab text-[36px] text-rose-text w-[300px] shrink-0 tabular-nums">{y.year}</span>
             <span className="font-antic-slab text-[30px] text-ink-muted">{y.what}</span>
           </li>
         ))}
       </ol>
-      <span className="absolute left-[420px] top-[780px] font-handlee text-rose-text text-[40px] -rotate-2">{P.evolution.margin}</span>
+      <span className="absolute left-[420px] top-[780px] font-handlee text-rose-text text-[40px] -rotate-2" {...near("years")}>{P.evolution.margin}</span>
     </Paper>
   );
 }
@@ -173,9 +191,9 @@ function Entry2Right() {
   return (
     <Paper fold="left">
       <Header label={P.entry2.label} aside="" />
-      <p className={`${body} text-ink-muted mt-[160px] max-w-[400px]`}>{P.evolution.body}</p>
+      <p className={`${body} text-ink-muted mt-[160px] max-w-[400px]`} {...near("tag", "mid")}>{P.evolution.body}</p>
       <HangTag x={560} y={300} />
-      <span className="absolute left-[520px] top-[820px] font-handlee text-rose-text text-[34px] -rotate-2 max-w-[380px]">{P.evolution.tagAside}</span>
+      <span className="absolute left-[520px] top-[820px] font-handlee text-rose-text text-[34px] -rotate-2 max-w-[380px]" {...near("tag")}>{P.evolution.tagAside}</span>
     </Paper>
   );
 }
@@ -184,8 +202,8 @@ function Entry3Left() {
   return (
     <Paper fold="right">
       <Header label={P.entry3.label} aside={P.entry3.aside} />
-      <h2 className="font-handlee text-[96px] leading-[1.05] mt-[100px] max-w-[760px]">{P.clubs.title}</h2>
-      <p className={`${body} text-ink-muted mt-[40px] max-w-[640px]`}>{P.clubs.body}</p>
+      <h2 className="font-handlee text-[96px] leading-[1.05] mt-[100px] max-w-[760px]" {...near("clubs")}>{P.clubs.title}</h2>
+      <p className={`${body} text-ink-muted mt-[40px] max-w-[640px]`} {...near("clubs", "mid")}>{P.clubs.body}</p>
       <Stamp x={540} y={780}>{P.clubs.stamp}</Stamp>
     </Paper>
   );
@@ -239,7 +257,7 @@ function Entry5Right() {
   return (
     <Paper fold="left">
       <Header label={P.entry5.label} aside="" />
-      <button type="button" data-beat="5" onClick={openPiece} className="block font-handlee text-rose-text text-[38px] mt-[420px] -rotate-2 max-w-[600px] text-left underline underline-offset-8 cursor-pointer">
+      <button type="button" data-beat="5" onClick={openPiece} className="block font-handlee text-rose-text text-[38px] mt-[420px] -rotate-2 max-w-[600px] text-left underline underline-offset-8 cursor-pointer" {...near("more")}>
         {P.writing.more}
       </button>
       <Ruled />
@@ -277,31 +295,152 @@ function TypedWord({ text, on }: { text: string; on: boolean }) {
   );
 }
 
+// Hand-torn edges: a polygon walked round a w x h sheet, each point nudged inwards by a different amount, like
+// paper pulled apart instead of cut. Seeded, so it looks the same on every visit. (The closing strip uses it.)
+function torn(w: number, h: number, seed: number, amp = 6, step = 20) {
+  let s = seed;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const pts: string[] = [];
+  const edge = (x0: number, y0: number, x1: number, y1: number, nx: number, ny: number) => {
+    const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / step));
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      const j = rnd() * amp * (rnd() < 0.15 ? 2.6 : 1.2); // now and then a deeper bite
+      pts.push(`${(x0 + (x1 - x0) * t + nx * j).toFixed(1)}px ${(y0 + (y1 - y0) * t + ny * j).toFixed(1)}px`);
+    }
+  };
+  edge(0, 0, w, 0, 0, 1);
+  edge(w, 0, w, h, -1, 0);
+  edge(w, h, 0, h, 0, -1);
+  edge(0, h, 0, 0, 1, 0);
+  return `polygon(${pts.join(",")})`;
+}
+
+const TAPE_CLIP = torn(840, 116, 5, 4, 18);
+
+// ---------- the cover's gold work ----------
+//
+// Blind-stamped and foiled like a real hardcover: a thin double rule round the board, broken at each corner
+// where a scroll ornament sits. The ornament is drawn once, for the top-left corner, and mirrored into the
+// other three. It is symmetrical about the corner's diagonal: one arm, reflected, plus the rosette and bud.
+// Everything is in cover units (1020 x 1340, the cover board's own box).
+const ORN = 1.4; // the ornament is drawn in a 180-unit box and scaled up to this
+const FRAME = { x1: 100, y1: 60, x2: 968, y2: 1284, gap: 176 * ORN, inner: 11 };
+
+// One arm, running along the top edge from the rosette out to the frame's rule. Every leaf grows from the stem.
+const ARM_LINES = [
+  "M 92 54 C 112 38 130 52 148 36 C 160 26 166 10 176 0", // the stem, ending in the frame's rule
+  "M 106 46 C 100 62 110 76 124 72 C 136 68 134 54 124 56", // a tendril off the stem, curling into itself
+  "M 148 36 C 156 44 156 54 150 60", // a short tail with a bud on it
+];
+const ARM_LEAVES = [
+  "M 116 44 C 120 56 136 62 148 56 C 144 46 130 40 116 44 Z", // hangs below the stem
+  "M 138 40 C 136 26 148 14 162 14 C 164 28 154 40 138 40 Z", // stands above it
+  "M 160 22 C 168 8 182 2 196 4 C 190 16 176 24 160 22 Z", // the last one, crossing the frame
+  "M 150 60 C 146 66 150 74 158 72 C 160 66 156 60 150 60 Z", // the bud
+];
+
+function Ornament({ paint }: { paint: string }) {
+  const arm = (
+    <>
+      {ARM_LINES.map((d) => <path key={d} d={d} fill="none" />)}
+      {ARM_LEAVES.map((d) => <path key={d} d={d} fill={paint} />)}
+    </>
+  );
+  return (
+    <g stroke={paint} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+      {arm}
+      <g transform="matrix(0 1 1 0 0 0)">{arm}</g>
+      {[0, -45, -90].map((a) => <ellipse key={a} cx="66" cy="27" rx="6" ry="11" fill={paint} stroke="none" transform={`rotate(${a} 66 66)`} />)}
+      {/* the rosette where the arms meet */}
+      <g fill="none">
+        <circle cx="66" cy="66" r="26" />
+        <circle cx="66" cy="66" r="15" strokeWidth="2" />
+        <path d="M 66 66 c 2 -3 7 -2 7 3 c 0 6 -9 8 -12 2 c -2 -5 1 -9 6 -10" strokeWidth="1.8" />
+      </g>
+      {[0, 60, 120, 180, 240, 300].map((a) => (
+        <circle key={a} cx={66 + 20.5 * Math.cos((a * Math.PI) / 180)} cy={66 + 20.5 * Math.sin((a * Math.PI) / 180)} r="1.9" fill={paint} stroke="none" />
+      ))}
+    </g>
+  );
+}
+
+function Rules({ paint, w }: { paint: string; w: number }) {
+  const { x1, y1, x2, y2, gap, inner } = FRAME;
+  const line = (ax: number, ay: number, bx: number, by: number) => `M ${ax} ${ay} L ${bx} ${by}`;
+  const box = (o: number) => [
+    line(x1 + gap, y1 + o, x2 - gap, y1 + o), // top
+    line(x1 + gap, y2 - o, x2 - gap, y2 - o), // bottom
+    line(x1 + o, y1 + gap, x1 + o, y2 - gap), // left
+    line(x2 - o, y1 + gap, x2 - o, y2 - gap), // right
+  ];
+  return (
+    <>
+      <path d={box(0).join(" ")} stroke={paint} strokeWidth={w} fill="none" />
+      <path d={box(inner).join(" ")} stroke={paint} strokeWidth={w * 0.5} fill="none" />
+    </>
+  );
+}
+
+function CoverGold() {
+  const { x1, y1, x2, y2 } = FRAME;
+  const corners = [
+    `translate(${x1} ${y1})`,
+    `translate(${x2} ${y1}) scale(-1 1)`,
+    `translate(${x1} ${y2}) scale(1 -1)`,
+    `translate(${x2} ${y2}) scale(-1 -1)`,
+  ];
+  const art = (paint: string) => (
+    <>
+      <Rules paint={paint} w={3} />
+      {corners.map((t) => <g key={t} transform={t}><g transform={`scale(${ORN})`}><Ornament paint={paint} /></g></g>)}
+    </>
+  );
+  return (
+    <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 1020 1340" aria-hidden="true">
+      <defs>
+        {/* brass foil: light catches it from the top left */}
+        <linearGradient id="cls-foil" gradientUnits="userSpaceOnUse" x1="100" y1="60" x2="968" y2="1284">
+          <stop offset="0" stopColor="#E2C073" />
+          <stop offset="0.35" stopColor="#B98F42" />
+          <stop offset="0.6" stopColor="#D8B466" />
+          <stop offset="1" stopColor="#9C7634" />
+        </linearGradient>
+      </defs>
+      {/* stamped in: a dark edge a hair below and right of the foil */}
+      <g transform="translate(1.6 1.8)">{art("rgb(0 0 0 / 0.55)")}</g>
+      {art("url(#cls-foil)")}
+    </svg>
+  );
+}
+
 function Cover({ typed }: { typed: boolean }) {
   return (
     <CoverBoard side="front">
-      <div data-theme="dark" data-cover="" className="absolute inset-0 flex flex-col justify-end text-ink-on-feature" style={{ padding: "96px 96px" }}>
-        <svg className="absolute inset-0 w-full h-full" viewBox="0 0 1000 1340" preserveAspectRatio="none" aria-hidden="true">
-          <g fill="none" stroke="var(--line-feature)" strokeWidth="2">
-            <ellipse cx="420" cy="560" rx="620" ry="240" transform="rotate(-24 420 560)" />
-            <ellipse cx="560" cy="520" rx="420" ry="300" transform="rotate(30 560 520)" />
-          </g>
-        </svg>
-        <span className="absolute font-antic-slab text-[230px] leading-none tracking-[0.1em]" style={{ left: 96, top: 170 }}>
+      <div data-theme="dark" data-cover="" className="absolute inset-0 flex flex-col items-center justify-end text-ink-on-feature" style={{ padding: "96px 100px 150px", left: LAP }}>
+        {/* A hardcover, after the reference in /reff: pebbled red leather, the ribbed strip and groove beside the
+            spine, a gold double rule with scroll corners; the lettering is stamped in the same foil. */}
+        <span aria-hidden="true" className="diary-ribs" />
+        <span aria-hidden="true" className="diary-groove" />
+        <CoverGold />
+        <span className="diary-foil absolute font-antic-slab text-[210px] leading-none tracking-[0.1em] text-center" style={{ left: 100, width: 868, top: 300 }}>
           <TypedWord text="CLS" on={typed} />
         </span>
-        <span className="relative font-antic-slab text-[26px] tracking-[0.16em] uppercase">Crescent Literary Society</span>
-        <span className="relative font-finesse-flair text-[220px] leading-[0.9] mt-[24px]" aria-hidden="true">2006</span>
-        {/* The closing line: taped across the cover, written by the pen as the book closes (beat 6).
-            The tape is a light-theme island so the ink reads; the words are real text from the start. */}
+        <span className="diary-foil relative font-antic-slab text-[26px] tracking-[0.16em] uppercase mb-[24px]">Crescent Literary Society</span>
+        <span className="diary-foil relative font-finesse-flair text-[220px] leading-[0.9]" aria-hidden="true">2006</span>
+        {/* The closing line: a torn strip of paper laid across the cover, written by the pen as the book closes
+            (beat 6). The strip is a light-theme island so the ink reads; the words are real text from the start. */}
         <div
           data-theme="light"
-          className="diary-tape absolute bg-ground-inset border border-line"
-          style={{ left: 90, top: 560, width: 840, padding: "18px 40px", transform: "rotate(-3deg)" }}
+          className="diary-tape absolute"
+          style={{ left: 90, top: 560, width: 840, height: 116, transform: "rotate(-3deg)", filter: "drop-shadow(0 5px 7px rgb(0 0 0 / 0.45))" }}
         >
-          <p className="diary-tagline font-caveat font-medium text-[64px] leading-[1.25] text-leaf-text">With Inclusion comes Strength</p>
+          <span aria-hidden="true" className="absolute inset-0 bg-ground-inset" style={{ clipPath: TAPE_CLIP }}>
+            <span className="diary-fibre absolute inset-0" />
+          </span>
+          <p className="diary-tagline relative font-caveat font-medium text-[64px] leading-[1.25] text-leaf-text" style={{ padding: "18px 40px" }}>With Inclusion comes Strength</p>
         </div>
-        <span className="diary-keep absolute font-handlee text-[44px]" style={{ left: 640, top: 1130, transform: "rotate(-2deg)" }}>
+        <span className="diary-keep absolute font-handlee text-[44px]" style={{ left: 385, top: 1214, transform: "rotate(-2deg)" }}>
           {P.keepScrolling}
         </span>
       </div>
@@ -393,25 +532,38 @@ function PenLine() {
 
 /** `writing`: beat 5 is on screen, so the member line may type itself. Memoised: only that flag re-renders it. */
 /** `turned`: how many leaves lie turned on the left (phones set it from the scroll; the stage leaves it to GSAP). */
-function DiaryBook({ writing, cover, turned }: { writing: boolean; cover: boolean; turned?: number }) {
+function DiaryBook({ writing, cover, turned, turning = [] }: { writing: boolean; cover: boolean; turned?: number; turning?: readonly number[] }) {
   const t = (i: number) => (turned === undefined ? undefined : i < turned);
+  // `turning`: the leaves mid-turn on the stage (DiaryStage sets it from its timeline), drawn bowing.
+  // Leaf 0, the cover board, stays stiff.
+  const b = (i: number) => turning.includes(i);
   return (
     <div className="relative" style={{ width: BOOK_W, height: BOOK_H, transformStyle: "preserve-3d" }}>
       {/* back cover under the right-hand page stack, and the spine */}
-      <div className="absolute bg-ground-deep rounded-sm" style={{ left: HINGE_X, top: 0, width: PAGE_W + HALF + RIM, height: BOOK_H }} />
-      <div aria-hidden="true" className="absolute bg-ground-deep" style={{ left: RIM + PAGE_W, top: RIM - 8, width: SPINE_W, height: PAGE_H + 16 }}>
-        {[0.22, 0.78].map((t) => (
-          <span key={t} className="absolute inset-x-0 h-px bg-line-feature" style={{ top: `${t * 100}%` }} />
+      <div className="diary-board absolute bg-ground-deep" style={{ left: HINGE_X, top: 0, width: PAGE_W + HALF + RIM, height: BOOK_H }}>
+        <span aria-hidden="true" className="diary-leather absolute inset-0 pointer-events-none" />
+      </div>
+      {/* the thickness of the page block: two edges showing past the top page, on the right and underneath */}
+      {[10, 5].map((o) => (
+        <div key={o} data-theme="light" aria-hidden="true" className="absolute bg-ground-inset border border-line" style={{ left: HINGE_X + HALF, top: RIM + o, width: PAGE_W + o, height: PAGE_H }} />
+      ))}
+      {/* the ribbon bookmark, hanging out below the pages; behind the boards, so only its tail shows */}
+      <div aria-hidden="true" className="diary-ribbon absolute" style={{ left: HINGE_X + 190, top: BOOK_H - RIM - 20, width: 46, height: 250, transform: "translateZ(-2px)" }} />
+      <div aria-hidden="true" className="diary-board absolute bg-ground-deep" style={{ left: RIM + PAGE_W, top: RIM - 8, width: SPINE_W, height: PAGE_H + 16 }}>
+        <span className="diary-leather absolute inset-0 pointer-events-none" />
+        {/* four raised bands across the spine, each with a foil line */}
+        {[0.1, 0.27, 0.73, 0.9].map((t) => (
+          <span key={t} className="diary-band absolute inset-x-0" style={{ top: `calc(${t * 100}% - 11px)` }} />
         ))}
       </div>
       {/* leaves, top of the stack first; spread n = back of one leaf + front of the next */}
       <Leaf index={0} z={8} turned={t(0)} front={<Cover typed={cover} />} back={<><CoverBoard side="back" /><div className="relative"><Entry1Left /></div></>} />
-      <Leaf index={1} z={7} turned={t(1)} front={<Entry1Right />} back={<YearPage fold="right" n={1} />} />
-      <Leaf index={2} z={6} turned={t(2)} front={<YearPage fold="left" n={2} />} back={<YearPage fold="right" n={3} />} />
-      <Leaf index={3} z={5} turned={t(3)} front={<YearPage fold="left" n={4} />} back={<Entry2Left />} />
-      <Leaf index={4} z={4} turned={t(4)} front={<Entry2Right />} back={<Entry3Left />} />
-      <Leaf index={5} z={3} turned={t(5)} front={<Entry3Right />} back={<Entry4Left />} />
-      <Leaf index={6} z={2} turned={t(6)} front={<Entry4Right />} back={<Entry5Left active={writing} />} />
+      <Leaf index={1} bend={b(1)} z={7} turned={t(1)} front={<Entry1Right />} back={<YearPage fold="right" n={1} />} />
+      <Leaf index={2} bend={b(2)} z={6} turned={t(2)} front={<YearPage fold="left" n={2} />} back={<YearPage fold="right" n={3} />} />
+      <Leaf index={3} bend={b(3)} z={5} turned={t(3)} front={<YearPage fold="left" n={4} />} back={<Entry2Left />} />
+      <Leaf index={4} bend={b(4)} z={4} turned={t(4)} front={<Entry2Right />} back={<Entry3Left />} />
+      <Leaf index={5} bend={b(5)} z={3} turned={t(5)} front={<Entry3Right />} back={<Entry4Left />} />
+      <Leaf index={6} bend={b(6)} z={2} turned={t(6)} front={<Entry4Right />} back={<Entry5Left active={writing} />} />
 
       {/* the last right-hand page: under every leaf in depth (it sits at z 0), but last in the markup so Tab
           reaches it after the earlier beats' controls */}
@@ -419,8 +571,21 @@ function DiaryBook({ writing, cover, turned }: { writing: boolean; cover: boolea
         <Entry5Right />
       </div>
 
+      {/* The shadow each turning leaf throws on the pages it passes over (right pile first, then the left).
+          Planes in book space, one pair per leaf, invisible until DiaryStage's flip() fades them in. */}
+      {Array.from({ length: 7 }, (_, i) =>
+        (["r", "l"] as const).map((side) => (
+          <span
+            key={`${i}${side}`}
+            aria-hidden="true"
+            className="diary-cast"
+            data-leaf={i}
+            data-side={side}
+            style={{ left: side === "r" ? HINGE_X + HALF : RIM, top: RIM, width: PAGE_W, height: PAGE_H, transform: `translateZ(${side === "r" ? 10 : 1}px)` }}
+          />
+        )),
+      )}
       <PenLine />
-      <Stickers />
     </div>
   );
 }

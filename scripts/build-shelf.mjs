@@ -4,15 +4,21 @@
 // content/newsletters/*.json (written by Decap CMS at /admin), and its colours and fonts moved onto
 // the CLS design system. Every patch must match exactly once, so a package update that moves the
 // source fails the build instead of shipping a half-patched page.
-// Run: node scripts/build-shelf.mjs
+// Run: node scripts/build-shelf.mjs (npm run dev and npm run build run it first).
+//
+// Sections: 1 inputs and colours · 2 issues to BOOKS · 3 patch helpers · 4 page head and design-system
+// CSS · 5 visible copy and the static catalogue · 6 lettering · 7 the books (data, covers, pose, light)
+// · 8 inside pages · 9 back cover · 10 interface wording · 11 the reader · 12 write.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+
+// ==== 1. Inputs and colours ==========================================================================
 
 const root = new URL("../", import.meta.url);
 const SOURCE = new URL("node_modules/@designcodeio/threeui/lib-dist/assets/landing-pages/complete-shelf-v2.html", root);
 const OUT = new URL("public/landing-pages/complete-shelf-v2.html", root);
 const CONTENT = new URL("content/newsletters/", root);
 
-// ---- design-system colours (raw tokens from design/tokens.json) ----
+// Design-system colours: the raw tokens from design/tokens.json.
 const tokens = JSON.parse(readFileSync(new URL("design/tokens.json", root), "utf8"));
 const raw = Object.fromEntries(tokens.color.tokens.filter((c) => typeof c.value === "string").map((c) => [c.name, c.value]));
 const C = (name) => {
@@ -55,7 +61,8 @@ const COLOURWAYS = {
   },
 };
 
-// ---- the issues ----
+// ==== 2. Issues to BOOKS =============================================================================
+
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const longDate = (d) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || "");
@@ -69,22 +76,22 @@ const monthYear = (d) => {
 // book sits on the shelf (lean, turn, depth). The cover fills the whole face, which has the covers'
 // shape (US Letter, 8.5 x 11: the face is 0.007 smaller than the board each way).
 const BOOK_SIZE = { width: 1.084, height: 1.4, depth: 0.26 };
-const ALIGNMENTS = [
+const POSES = [
   { lean: 0, turn: 0, depth: 0 },
   { lean: 0.07, turn: -0.06, depth: -0.08 },
   { lean: -0.045, turn: 0.05, depth: 0.05 },
   { lean: 0.03, turn: 0.09, depth: -0.12 },
   { lean: -0.075, turn: -0.04, depth: 0.02 },
 ];
-// The original seven books' motifs, reused in turn so the shelf keeps its rhythm.
-const SHAPES = [
-  { motifKey: "brackets", width: 1.02, height: 1.58, depth: 0.26, seed: 11 },
-  { motifKey: "paths", width: 1.1, height: 1.46, depth: 0.29, seed: 22 },
-  { motifKey: "caret", width: 0.92, height: 1.52, depth: 0.22, seed: 33 },
-  { motifKey: "orbits", width: 1.08, height: 1.68, depth: 0.25, seed: 44 },
-  { motifKey: "modules", width: 1, height: 1.48, depth: 0.3, seed: 55 },
-  { motifKey: "frames", width: 0.96, height: 1.57, depth: 0.24, seed: 66 },
-  { motifKey: "compass", width: 1.12, height: 1.63, depth: 0.28, seed: 77 },
+// The original seven books' cover motifs (drawn on issues without a cover image), reused in turn.
+const MOTIFS = [
+  { key: "brackets", seed: 11 },
+  { key: "paths", seed: 22 },
+  { key: "caret", seed: 33 },
+  { key: "orbits", seed: 44 },
+  { key: "modules", seed: 55 },
+  { key: "frames", seed: 66 },
+  { key: "compass", seed: 77 },
 ];
 
 const issues = readdirSync(CONTENT)
@@ -111,7 +118,7 @@ const BOOKS = issues.map((n, i) => {
     format: longDate(n.date),
     theme: `${articles.length} ${articles.length === 1 ? "article" : "articles"}`,
     motif: n.editors || "[editors]",
-    motifKey: SHAPES[i % 7].motifKey,
+    motifKey: MOTIFS[i % MOTIFS.length].key,
     paletteLabel: cw.label,
     color: cw.cloth,
     foil: cw.foil,
@@ -121,9 +128,9 @@ const BOOKS = issues.map((n, i) => {
       wall: cw.room, shelf: cw.shelf, shelfDark: cw.shelfDark, light: C("ivory"), fill: mix("ivory", "leaf-bright", 0.35),
     },
     ...BOOK_SIZE,
-    align: ALIGNMENTS[i % ALIGNMENTS.length],
+    align: POSES[i % POSES.length],
     chapters: heads.slice(0, 3),
-    seed: SHAPES[i % 7].seed,
+    seed: MOTIFS[i % MOTIFS.length].seed,
     cover: n.cover || "",
     pages: (n.pages ?? []).filter(Boolean).slice(0, 7), // the eighth page is the download page
     pdf: n.pdf || "",
@@ -131,7 +138,8 @@ const BOOKS = issues.map((n, i) => {
   };
 });
 
-// ---- patching ----
+// ==== 3. Patch helpers ===============================================================================
+
 let html = readFileSync(SOURCE, "utf8");
 const once = (name, from, to) => {
   const n = typeof from === "string" ? html.split(from).length - 1 : (html.match(new RegExp(from.source, from.flags.replace("g", "") + "g")) || []).length;
@@ -153,7 +161,9 @@ const HANDLEE = 'Handlee, "Segoe Print", cursive';
 const ANTIC = '"Antic Slab", Rockwell, "Courier New", serif';
 const first = COLOURWAYS[issues[0].colourway];
 
-// head: copy, fonts, starting colours (the first issue's, so the loading screen matches)
+// ==== 4. Page head and design-system CSS =============================================================
+
+// Copy, fonts and starting colours (the first issue's, so the loading screen matches)
 once("theme-color", '<meta name="theme-color" content="#171a24">', `<meta name="theme-color" content="${first.room}">`);
 once("description", /content="Working Volumes is an original[^"]*"/, 'content="The Crescent Literary Society newsletter: every issue on one shelf."');
 once("title", "<title>Working Volumes — Seven Tools for Making</title>", "<title>The CLS Newsletter — Crescent Literary Society</title>");
@@ -169,26 +179,30 @@ once("--accent", "--accent: #c87046;", `--accent: ${first.accent};`);
 once("--serif", '--serif: "Iowan Old Style", "Baskerville", "Times New Roman", serif;', `--serif: ${HANDLEE};`);
 once("--mono", '--mono: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;', `--mono: ${ANTIC};`);
 
-// The CLS design-system layer. Last in <head>'s authored styles; !important where ThreeUI's
-// component injects its own typography (Iowan/Inter, negative tracking) into the frame at runtime.
+// The CLS design-system layer, last in <head>'s authored styles so it wins over the page's own.
 const DS_CSS = `
   <style id="cls-ds">
     /* CLS design system: Handlee headings (tracking 0), Antic Slab text (12px minimum), no faked weights. */
     body { font-synthesis: none; }
     body, .detail-deck, .selection__note, .meta-list dd, .fallback__status, .fallback__footer {
-      font-family: ${ANTIC} !important;
-      font-weight: 400 !important;
+      font-family: ${ANTIC};
+      font-weight: 400;
     }
     .selection__title, .detail-title, .editorial-identity strong, .page-status strong, .fallback-book strong,
     #fallback-title, #pointer-label-title, .cls-reader h2, .cls-reader h3 {
-      font-family: ${HANDLEE} !important;
-      font-weight: 400 !important;
-      letter-spacing: 0 !important;
+      font-family: ${HANDLEE};
+      font-weight: 400;
+      letter-spacing: 0;
     }
-    .detail-title { font-size: clamp(48px, 6vw, 72px) !important; line-height: 1.1 !important; }
+    .detail-title { font-size: clamp(48px, 6vw, 72px); line-height: 1.1; }
     .microcopy, .page-status span, .counter, .editorial-index span, .fallback-book span, .pointer-label span,
-    .loading p, .text-button, .fallback__kicker, .issue { font-size: 12px !important; }
-    .selection { grid-template-columns: auto minmax(0, 1fr) !important; } /* the counter is wider at 12px */    :focus-visible { outline: 2px solid var(--ink) !important; outline-offset: 2px; }
+    .loading p, .text-button, .fallback__kicker, .issue { font-size: 12px; }
+    .selection__title { font-size: clamp(32px, 3.4vw, 52px); }
+    .selection__note { font-size: 12px; }
+    @media (max-width: 880px) { .selection__title { font-size: clamp(32px, 9vw, 48.533px); } }
+    @media (max-width: 560px) { .selection__title { font-size: 27.733px; } }
+    .selection { grid-template-columns: auto minmax(0, 1fr); } /* the counter is wider at 12px */
+    :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
     .cls-reader {
       width: min(680px, 92vw); max-height: 86vh; padding: 32px; overflow: auto;
       border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); color: var(--ink);
@@ -214,7 +228,8 @@ const DS_CSS = `
   <script type="importmap">`;
 once("ds stylesheet", '\n  <script type="importmap">', DS_CSS);
 
-// visible copy
+// ==== 5. Visible copy and the static catalogue =======================================================
+
 once("identity", "<strong>Working Volumes</strong>\n        <span>Seven field guides for making</span>",
   "<strong>The CLS Newsletter</strong>\n        <span>Crescent Literary Society · Editorial Board</span>");
 once("edition", "<span>Edition 02 · 2026</span>", `<span>${BOOKS.length} ${BOOKS.length === 1 ? "issue" : "issues"} on the shelf</span>`);
@@ -255,27 +270,18 @@ once("fallback grid", /<div class="fallback__grid" aria-label="Seven conceptual 
 once("fallback footer", /<div class="fallback__footer">[\s\S]*?<\/div>/,
   '<div class="fallback__footer">\n        <span>Crescent Literary Society · With Inclusion comes Strength</span>\n      </div>');
 
-// the reader: the whole issue as real, selectable text, plus its PDF
-once("reader dialog", "\n  <script type=\"module\">", `
-  <dialog class="cls-reader" id="cls-reader" aria-labelledby="cls-reader-title">
-    <div class="cls-reader__top">
-      <p class="cls-reader__meta" id="cls-reader-meta"></p>
-      <form method="dialog">
-        <button class="round-button" type="submit" aria-label="Close the issue">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"></path></svg>
-        </button>
-      </form>
-    </div>
-    <h2 id="cls-reader-title"></h2>
-    <div id="cls-reader-body"></div>
-    <p class="cls-reader__actions" id="cls-reader-pdf-row" hidden>
-      <a class="text-button" id="cls-reader-pdf" href="#" download>Download the PDF</a>
-    </p>
-  </dialog>
+// ==== 6. Lettering on covers, spines and pages =======================================================
+// First, so later patches see the club's fonts and running heads.
+every("canvas serif", '"Iowan Old Style", Baskerville, Georgia, serif', HANDLEE, 15);
+every("canvas sans", 'Inter, "Helvetica Neue", Arial, sans-serif', ANTIC, 18);
+every("cover running head", "`WORKING VOLUMES  /  ${book.roman}`", "`CLS NEWSLETTER  /  ${book.roman}`", 3);
+once("foil running head", "`WORKING VOLUMES  /  ${pad(index)}`", "`CLS NEWSLETTER  /  ${book.roman}`");
+once("colophon", "Conceived as an original editorial study for Working Volumes.", "Crescent Literary Society, with Inclusion comes Strength.");
+once("specimen", "`SPECIMEN ${book.roman} / ${book.seed}  ·  IMAGINED EDITION`", "`ISSUE ${book.roman}  ·  ${book.discipline.toUpperCase()}`");
 
-  <script type="module">`);
+// ==== 7. The books: data, covers, shelf pose, light ==================================================
 
-// the books
+// The issues replace the seven demo books.
 once("BOOKS", /\n    const BOOKS = \[[\s\S]*?\n    \];\n/, `\n    // CLS: the newsletter issues, generated by scripts/build-shelf.mjs from content/newsletters/.\n    const BOOKS = ${js(BOOKS).replace(/\n/g, "\n    ")};\n`);
 
 // covers: one image per issue (uploaded in the CMS) instead of the seven-cover atlas
@@ -295,21 +301,67 @@ once("cover atlas image", /    \/\/ Seven 2:3 cover artworks[\s\S]*?    let cove
       const dw = image.naturalWidth * s, dh = image.naturalHeight * s;
       ctx.drawImage(image, (W - dw) / 2, 0, dw, dh);
     }
+    // CLS: heights for 768-wide canvases with the shape of the book's face and of its pages.
+    const faceCanvasHeight = (book) => Math.round(768 * (book.height - 0.007) / (book.width - 0.007));
+    const pageCanvasHeight = (book) => Math.round(768 * (book.height - 0.068) / (book.width - 0.074));
 `);
 // the cover canvas takes the face's own shape (the page drew a fixed 2:3 canvas onto it)
-once("cover canvas", "      canvasTexture.height = 1152;", "      canvasTexture.height = Math.round(768 * (book.height - 0.007) / (book.width - 0.007));");
+once("cover canvas", "      canvasTexture.height = 1152;", "      canvasTexture.height = faceCanvasHeight(book);");
 once("cover texture", /      if \(coverAtlasReady\) \{\n        const \[sourceX[\s\S]*?canvasTexture\.height\n        \);\n/,
   "      const coverImage = coverImages[BOOKS.indexOf(book)];\n      if (coverImage?.naturalWidth) {\n        drawCover(ctx, coverImage, canvasTexture.width, canvasTexture.height);\n");
+// the front hinge groove would draw a dark line across a cover image
+once("front groove", "      frontGroove.position.set(0.038, 0, board * 0.655);\n", "      frontGroove.position.set(0.038, 0, board * 0.655);\n      frontGroove.visible = !book.cover;\n");
+// a cover image carries its own lettering: no foil title stamped over it
+once("foil over cover", "      ctx.fillText(`CLS NEWSLETTER  /  ${book.roman}`, 58, 70);",
+  "      if (book.cover) return configureCanvasTexture(new THREE.CanvasTexture(foilCanvas));\n      ctx.fillText(`CLS NEWSLETTER  /  ${book.roman}`, 58, 70);");
+// each book keeps its own lean, turn and depth on the shelf; the focused one straightens so it reads
+once("shelf alignment", "        const targetZ = 0.13 + focus * 0.24 - Math.min(distance, 2.8) * 0.07;\n        const targetRotationY = -offset * 0.105;\n        const targetRotationZ = -offset * 0.018;",
+  "        const rest = 1 - focus, align = BOOKS[index].align;\n        const targetZ = 0.13 + focus * 0.24 - Math.min(distance, 2.8) * 0.07 + align.depth * rest;\n        const targetRotationY = -offset * 0.105 + align.turn * rest;\n        const targetRotationZ = -offset * 0.018 + align.lean * rest;");
+// a dimmer room: the covers were washing out
+once("exposure", "toneMappingExposure = 0.9", "toneMappingExposure = 0.72");
+once("hemisphere", "new THREE.HemisphereLight(0xfff8e8, 0x5b4030, 0.56)", "new THREE.HemisphereLight(0xfff8e8, 0x5b4030, 0.42)");
+once("key light", "new THREE.DirectionalLight(0xffe8c2, 1.42)", "new THREE.DirectionalLight(0xffe8c2, 1.05)");
+once("softbox", "new THREE.RectAreaLight(0xffe8c2, 5.4, 4.8, 5.6)", "new THREE.RectAreaLight(0xffe8c2, 3.4, 4.8, 5.6)");
+once("cover decode", "      try {\n        await coverAtlasImage.decode();\n        coverAtlasReady = true;\n      } catch (error) {\n        coverAtlasReady = false;\n      }",
+  "      await Promise.all(coverImages.map((image) => image?.decode().catch(() => {})));");
+once("font load", 'await document.fonts.load("600 82px Inter");',
+  "await Promise.all([document.fonts.load('400 82px Handlee'), document.fonts.load('400 18px \"Antic Slab\"')]);");
+
+// ==== 8. Inside pages: the issue's real pages, then the download page ================================
+
 // inside pages: the issue's real pages where the CMS has them, the page's own designs otherwise
 once("inside pages", "      return Array.from({ length: pageCount }, (_, pageIndex) => {\n", `      return Array.from({ length: pageCount }, (_, pageIndex) => {
         if (pageIndex === pageCount - 1 && book.pdf) return makeDownloadPageTexture(book);
         if (book.pages[pageIndex]) return makePrintedPageTexture(book, book.pages[pageIndex], pageIndex);
 `);
+once("printed page", "    function makeInteriorPageTextures(book) {\n", `    // CLS: one of the issue's real pages. Plain paper shows until the image arrives.
+    // ponytail: every book's pages load with the shelf (about 7 MB for five issues); load on open if issues pile up.
+    function makePrintedPageTexture(book, src, pageIndex) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 768;
+      canvas.height = pageCanvasHeight(book);
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = book.palette.paperPale;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const texture = configureCanvasTexture(new THREE.CanvasTexture(canvas), { anisotropy: 16 });
+      texture.name = \`\${book.id}-interior-page-\${pageIndex + 1}\`;
+      const image = new Image();
+      image.decoding = "async";
+      image.onload = () => {
+        drawCover(ctx, image, canvas.width, canvas.height);
+        texture.needsUpdate = true;
+      };
+      image.src = src;
+      return texture;
+    }
+
+    function makeInteriorPageTextures(book) {
+`);
 // the last page invites the reader to the full issue; a tap on the last spread downloads the PDF
 once("download page", "    function makeInteriorPageTextures(book) {\n", `    function makeDownloadPageTexture(book) {
       const canvas = document.createElement("canvas");
       const W = (canvas.width = 768);
-      const H = (canvas.height = Math.round(768 * (book.height - 0.068) / (book.width - 0.074)));
+      const H = (canvas.height = pageCanvasHeight(book));
       const ctx = canvas.getContext("2d");
       ctx.fillStyle = book.color;
       ctx.fillRect(0, 0, W, H);
@@ -378,60 +430,15 @@ once("download tap", "        && releaseDistance <= 12;\n      if (pageDrag.comm
       if (pageDrag.committed) {`);
 once("download tap action", "        cancelPageDrag();\n      }\n    }\n\n    function onWindowPagePointerEnd",
   "        cancelPageDrag();\n        if (shouldDownload) clsDownload(activeBook.data.pdf);\n      }\n    }\n\n    function onWindowPagePointerEnd");
-once("printed page", "    function makeInteriorPageTextures(book) {\n", `    // CLS: one of the issue's real pages. Plain paper shows until the image arrives.
-    // ponytail: every book's pages load with the shelf (about 7 MB for five issues); load on open if issues pile up.
-    function makePrintedPageTexture(book, src, pageIndex) {
-      const canvas = document.createElement("canvas");
-      canvas.width = 768;
-      canvas.height = Math.round(768 * (book.height - 0.068) / (book.width - 0.074));
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = book.palette.paperPale;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      const texture = configureCanvasTexture(new THREE.CanvasTexture(canvas), { anisotropy: 16 });
-      texture.name = \`\${book.id}-interior-page-\${pageIndex + 1}\`;
-      const image = new Image();
-      image.decoding = "async";
-      image.onload = () => {
-        drawCover(ctx, image, canvas.width, canvas.height);
-        texture.needsUpdate = true;
-      };
-      image.src = src;
-      return texture;
-    }
 
-    function makeInteriorPageTextures(book) {
-`);
-// the front hinge groove would draw a dark line across a cover image
-once("front groove", "      frontGroove.position.set(0.038, 0, board * 0.655);\n", "      frontGroove.position.set(0.038, 0, board * 0.655);\n      frontGroove.visible = !book.cover;\n");
-// each book keeps its own lean, turn and depth on the shelf; the focused one straightens so it reads
-once("shelf alignment", "        const targetZ = 0.13 + focus * 0.24 - Math.min(distance, 2.8) * 0.07;\n        const targetRotationY = -offset * 0.105;\n        const targetRotationZ = -offset * 0.018;",
-  "        const rest = 1 - focus, align = BOOKS[index].align;\n        const targetZ = 0.13 + focus * 0.24 - Math.min(distance, 2.8) * 0.07 + align.depth * rest;\n        const targetRotationY = -offset * 0.105 + align.turn * rest;\n        const targetRotationZ = -offset * 0.018 + align.lean * rest;");
-// a cover image carries its own lettering: no foil title stamped over it
-once("foil over cover", "      ctx.fillText(`WORKING VOLUMES  /  ${pad(index)}`, 58, 70);",
-  "      if (book.cover) return configureCanvasTexture(new THREE.CanvasTexture(foilCanvas));\n      ctx.fillText(`WORKING VOLUMES  /  ${pad(index)}`, 58, 70);");
-// a dimmer room: the covers were washing out
-once("exposure", "toneMappingExposure = 0.9", "toneMappingExposure = 0.72");
-once("hemisphere", "new THREE.HemisphereLight(0xfff8e8, 0x5b4030, 0.56)", "new THREE.HemisphereLight(0xfff8e8, 0x5b4030, 0.42)");
-once("key light", "new THREE.DirectionalLight(0xffe8c2, 1.42)", "new THREE.DirectionalLight(0xffe8c2, 1.05)");
-once("softbox", "new THREE.RectAreaLight(0xffe8c2, 5.4, 4.8, 5.6)", "new THREE.RectAreaLight(0xffe8c2, 3.4, 4.8, 5.6)");
-once("cover decode", "      try {\n        await coverAtlasImage.decode();\n        coverAtlasReady = true;\n      } catch (error) {\n        coverAtlasReady = false;\n      }",
-  "      await Promise.all(coverImages.map((image) => image?.decode().catch(() => {})));");
-once("font load", 'await document.fonts.load("600 82px Inter");',
-  "await Promise.all([document.fonts.load('400 82px Handlee'), document.fonts.load('400 18px \"Antic Slab\"')]);");
+// ==== 9. Back cover ==================================================================================
 
-// canvas lettering on covers, spines and pages
-every("canvas serif", '"Iowan Old Style", Baskerville, Georgia, serif', HANDLEE, 15);
-every("canvas sans", 'Inter, "Helvetica Neue", Arial, sans-serif', ANTIC, 18);
-every("cover running head", "`WORKING VOLUMES  /  ${book.roman}`", "`CLS NEWSLETTER  /  ${book.roman}`", 3);
-once("foil running head", "`WORKING VOLUMES  /  ${pad(index)}`", "`CLS NEWSLETTER  /  ${book.roman}`");
-once("colophon", "Conceived as an original editorial study for Working Volumes.", "Crescent Literary Society, with Inclusion comes Strength.");
-once("specimen", "`SPECIMEN ${book.roman} / ${book.seed}  ·  IMAGINED EDITION`", "`ISSUE ${book.roman}  ·  ${book.discipline.toUpperCase()}`");
 // the back cover: sized to the face, the title wraps instead of running off the edge, and the
 // issue's one-line summary sits on it like a back-cover blurb
 once("back cover", /    function makeBackFoilTexture\(book\) \{[\s\S]*?\n    \}\n/, `    function makeBackFoilTexture(book) {
       const foilCanvas = document.createElement("canvas");
       const W = (foilCanvas.width = 768);
-      const H = (foilCanvas.height = Math.round(768 * (book.height - 0.007) / (book.width - 0.007)));
+      const H = (foilCanvas.height = faceCanvasHeight(book));
       const ctx = foilCanvas.getContext("2d");
       const left = 68, right = W - 68;
       // Greedy word wrap by measured width.
@@ -495,7 +502,8 @@ once("back cover", /    function makeBackFoilTexture\(book\) \{[\s\S]*?\n    \}\
     }
 `);
 
-// words in the running interface
+// ==== 10. Interface wording ===========================================================================
+
 once("accent", 'rootStyle.setProperty("--accent", book.foil);', 'rootStyle.setProperty("--accent", book.accent);');
 once("marker label", "`Select volume ${index + 1}: ${book.title}`", "`Select ${book.binding}: ${book.title}`");
 once("live region", "`Selected volume ${selectedIndex + 1} of ${BOOKS.length}: ${book.title}. ${book.note}`", "`Selected ${book.binding}, ${selectedIndex + 1} of ${BOOKS.length}: ${book.title}. ${book.note}`");
@@ -505,7 +513,29 @@ once("spread 1", "`${book.chapters[0]} · Plate`", "book.chapters[0]");
 once("spread 2", "`${book.chapters[1]} · Notes`", "book.chapters[1]");
 once("spread 3", "`${book.chapters[2]} · System`", "book.chapters[2]");
 
-// the reader's behaviour (inside the page's module, where BOOKS and the selection live)
+// ==== 11. The reader: the whole issue as real, selectable text, plus its PDF ==========================
+
+// Its dialog markup.
+once("reader dialog", "\n  <script type=\"module\">", `
+  <dialog class="cls-reader" id="cls-reader" aria-labelledby="cls-reader-title">
+    <div class="cls-reader__top">
+      <p class="cls-reader__meta" id="cls-reader-meta"></p>
+      <form method="dialog">
+        <button class="round-button" type="submit" aria-label="Close the issue">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"></path></svg>
+        </button>
+      </form>
+    </div>
+    <h2 id="cls-reader-title"></h2>
+    <div id="cls-reader-body"></div>
+    <p class="cls-reader__actions" id="cls-reader-pdf-row" hidden>
+      <a class="text-button" id="cls-reader-pdf" href="#" download>Download the PDF</a>
+    </p>
+  </dialog>
+
+  <script type="module">`);
+
+// Its behaviour, inside the page's module where BOOKS and the selection live.
 once("reader script", "\n    initialize().catch(() => {", `
     // CLS: "Read this issue" opens the whole issue as real text; the 3D pages are decoration.
     const clsReader = document.querySelector("#cls-reader");
@@ -537,6 +567,8 @@ once("reader script", "\n    initialize().catch(() => {", `
     clsReader.addEventListener("keydown", (event) => event.stopPropagation());
 
     initialize().catch(() => {`);
+
+// ==== 12. Write =======================================================================================
 
 mkdirSync(new URL("public/landing-pages/", root), { recursive: true });
 writeFileSync(OUT, html);

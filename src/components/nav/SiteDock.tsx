@@ -23,19 +23,6 @@ export default function SiteDock() {
   const navigate = useNavigate();
   const active = NAV_LINKS.find((l) => (l.to === "/" ? pathname === "/" : pathname.startsWith(l.to)))?.to;
   return (
-    <AnimatedTopDock
-      variant="sable"
-      proximity={122}
-      spring={0.19}
-      damping={0.7}
-      widthGrowth={17}
-      heightGrowth={16}
-      drop={3.5}
-      className="site-dock"
-      items={ITEMS}
-      activeId={active ?? ""}
-      onSelect={(to) => navigate(to)}
-      hideCaption
-    />
+    <AnimatedTopDock className="site-dock" items={ITEMS} activeId={active ?? ""} onSelect={(to) => navigate(to)} />
   );
 }

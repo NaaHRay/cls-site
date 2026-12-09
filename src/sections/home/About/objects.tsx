@@ -44,6 +44,9 @@ function tornEdges(seed: number, left = true, right = false) {
   return `polygon(${pts.join(",")})`;
 }
 
+/** Marks an element as part of a depth-of-field group (see FOCUS in beats.ts): the camera brings it into focus. */
+export const near = (id: string, tier: "near" | "mid" = "near") => ({ "data-focus": id, "data-tier": tier });
+
 const at = (x: number, y: number, rot = 0, extra?: CSSProperties): CSSProperties => ({
   position: "absolute",
   left: x,
@@ -60,7 +63,7 @@ export function Tape({ x, y, w = 150, rot = -6 }: { x: number; y: number; w?: nu
 /** A tag hanging on a string from the top of the page, with one big number. */
 export function HangTag({ x, y }: { x: number; y: number }) {
   return (
-    <div style={at(x, 0, 0)}>
+    <div style={at(x, 0, 0)} {...near("tag")}>
       <svg aria-hidden="true" width="200" height={y + 40} className="absolute left-[60px] top-0 overflow-visible">
         <path d={`M 100 0 C 80 ${y * 0.4}, 130 ${y * 0.7}, 100 ${y + 30}`} fill="none" stroke="var(--line-strong)" strokeWidth="2" />
       </svg>
@@ -88,7 +91,7 @@ export function StatBox({ i, x, y, w = 400, h = 270 }: { i: number; x: number; y
   const look = STAT_LOOKS[i % 3];
   const s = P.events.stats[i];
   return (
-    <div style={at(x, y, i === 1 ? 1.5 : -1.5, { width: w, height: h })} className="p-[32px]">
+    <div style={at(x, y, i === 1 ? 1.5 : -1.5, { width: w, height: h })} className="p-[32px]" {...near("stats")}>
       <svg aria-hidden="true" className="absolute inset-0 overflow-visible" width={w} height={h}>
         {look.kind === "dashed" ? (
           <rect x="2" y="2" width={w - 4} height={h - 4} fill="none" stroke={look.color} strokeWidth="4" strokeDasharray="16 12" />
@@ -109,6 +112,7 @@ export function Stamp({ x, y, children }: { x: number; y: number; children: Reac
     <span
       className="border-[5px] border-rose text-rose font-antic-slab text-[44px] tracking-[0.14em] uppercase px-[28px] py-[12px] rounded-xs"
       style={at(x, y, -9, { opacity: 0.88 })}
+      {...near("clubs")}
     >
       {children}
     </span>
@@ -119,7 +123,7 @@ export function Stamp({ x, y, children }: { x: number; y: number; children: Reac
 export function Polaroid({ x, y, rot, i }: { x: number; y: number; rot: number; i: number }) {
   const p = P.events.polaroids[i];
   return (
-    <figure className="bg-ground-raised border border-line p-[20px] pb-[24px] w-[400px]" style={at(x, y, rot)}>
+    <figure className="bg-ground-raised border border-line p-[20px] pb-[24px] w-[400px]" style={at(x, y, rot)} {...near("polas")}>
       <div aria-hidden="true" className="aspect-[5/4] bg-ground-inset" />
       <figcaption className="mt-[16px] flex items-center justify-between gap-[16px]">
         <span className="font-antic-slab text-[24px] tracking-[0.08em] uppercase text-ink">{p.caption}</span>
@@ -169,7 +173,7 @@ export function TornStack({ x, y, active }: { x: number; y: number; active: bool
     </>
   );
   return (
-    <div style={at(x, y, 0, { width: 720, height: 780 })}>
+    <div style={at(x, y, 0, { width: 720, height: 780 })} {...near("torn")}>
       <div className={sheet} style={{ transform: "translate(34px, 30px) rotate(3deg)", clipPath: tornEdges(3, true, true) }} />
       <div className={sheet} style={{ transform: "translate(16px, 14px) rotate(-2deg)", clipPath: tornEdges(5, true, false) }} />
       <article
@@ -207,7 +211,7 @@ export const TAB_Y = [230, 410, 590, 770];
 export function Tabs() {
   const [hot, setHot] = useState(-1);
   return (
-    <ul className="absolute" style={{ left: PAGE_EDGE, top: 0 }} data-beat="3">
+    <ul className="absolute" style={{ left: PAGE_EDGE, top: 0 }} data-beat="3" {...near("tabs")}>
       {CLUBS.map((c, i) => (
         <li key={c.slug} className="absolute" style={{ top: TAB_Y[i], left: 0 }}>
           <MotionLink
@@ -241,7 +245,7 @@ const PAGE_EDGE = 1000; // the page's outer edge, in page coordinates
 /** A card tucked into the spine, half on the page and half in the gutter. */
 export function SpineCard() {
   return (
-    <div data-theme="dark" className="diary-spine-card bg-ground-feature text-ink-on-feature rounded-sm px-[40px] py-[32px] w-[460px]" style={at(-90, 230, -5)}>
+    <div data-theme="dark" className="diary-spine-card bg-ground-feature text-ink-on-feature rounded-sm px-[40px] py-[32px] w-[460px]" style={at(-90, 230, -5)} {...near("card")}>
       <p className="font-antic-slab text-[18px] tracking-[0.14em] uppercase whitespace-nowrap">Crescent Literary Society</p>
       <p className="font-handlee text-[34px] mt-[16px] leading-tight">{P.clubs.card}</p>
     </div>

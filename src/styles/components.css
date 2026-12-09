@@ -28,22 +28,22 @@
   --wordmark-dark: none;
   --wordmark-light: block;
 }
-/* The diary's dim room: a black veil at the design system's veil strengths (heavier on the dark
-   room, lighter on the ivory one), softly blurred, with a circle of light cut out where the cursor is. */
-:root, [data-theme="dark"] { --diary-dim: var(--veil-mid); --diary-blur: 3px; }
-[data-theme="light"] { --diary-dim: var(--veil-light); --diary-blur: 2px; }
+/* The diary's dim room: a fixed vignette (the veil strengths of the design system, heavier on the dark
+   room, lighter on the ivory one) around a lamp just above the middle. It never moves; the camera brings
+   the page into the light, and depth of field (data-focus, see DiaryStage) does the focusing. */
+:root, [data-theme="dark"] { --diary-dim: var(--veil-mid); }
+[data-theme="light"] { --diary-dim: var(--veil-light); }
 .diary-veil {
-  --x: 50%;
-  --y: 48%;
-  --r: 30vmin;
-  background: rgb(0 0 0 / var(--diary-dim));
-  -webkit-backdrop-filter: blur(var(--diary-blur));
-  backdrop-filter: blur(var(--diary-blur));
-  -webkit-mask-image: radial-gradient(circle var(--r) at var(--x) var(--y), transparent 0%, transparent 40%, #000 100%);
-  mask-image: radial-gradient(circle var(--r) at var(--x) var(--y), transparent 0%, transparent 40%, #000 100%);
+  background:
+    radial-gradient(ellipse 46% 50% at 50% 44%, rgb(255 243 214 / 0.1), transparent 100%),
+    radial-gradient(ellipse 78% 74% at 50% 46%, transparent 30%, rgb(0 0 0 / calc(var(--diary-dim) + 0.3)) 100%);
 }
-/* While the book rises the lens already blurs the whole scene; a second blur pass only costs frames. */
-[data-entering] > .diary-veil { -webkit-backdrop-filter: none; backdrop-filter: none; }
+[data-diary-static] .diary-veil { display: none; }
+
+/* Depth of field: a group the camera has not reached is soft and dim. The timeline sets and tweens the live
+   filter on the page; these are the same values for the copies of a page that bow while it turns (Bend.tsx). */
+.diary-bendclone [data-focus] { filter: blur(3px) brightness(0.82); }
+.diary-bendclone [data-tier="mid"] { filter: blur(5px) brightness(0.82); }
 
 /* The diary's top bar slides down once the book fills the room; its one-liner rises in per beat. */
 .diary-topbar {
@@ -64,6 +64,24 @@
 .diary-cursor-on [data-paper] { cursor: none; }
 .diary-cursor-on [data-paper] :is(a, button) { cursor: pointer; }
 .diary-cursor-on [data-cover] { cursor: pointer; }
+
+/* Page-turn lighting. Both stay at opacity 0 until the stage's timeline fades them in during a turn:
+   .diary-shade darkens the turning leaf towards its free edge, .diary-cast is the shadow it throws on the
+   pages below. Soft gradients are fine here (the diary is a lit 3D scene); the rest of the site stays flat. */
+.diary-shade { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.diary-shade[data-side="front"] { background: linear-gradient(to right, transparent 12%, rgb(0 0 0 / 0.34)); }
+.diary-shade[data-side="back"] { background: linear-gradient(to left, transparent 12%, rgb(0 0 0 / 0.34)); }
+/* Bowing paper (Bend.tsx). --bend is set on a leaf by the timeline; each strip of the page copy darkens a little
+   more the further it is from the spine, by the square of the bend (so it is nothing at rest, and the same on
+   either direction of turn). The copy never shows the spine card (it is timed to its own page). While a leaf
+   bows its real face is hidden, so the flat shade overlay would only sit across it. */
+.diary-leaf { --bend: 0; }
+.diary-bendshade { position: absolute; inset: 0; pointer-events: none; background: rgb(0 0 0 / calc(var(--k) * 0.42)); opacity: calc(var(--bend) * var(--bend)); }
+.diary-bendclone .diary-spine-card { display: none; }
+[data-bending] > .diary-shade { display: none; }
+.diary-cast { position: absolute; pointer-events: none; opacity: 0; }
+.diary-cast[data-side="r"] { background: linear-gradient(to right, rgb(0 0 0 / 0.45), transparent 75%); }
+.diary-cast[data-side="l"] { background: linear-gradient(to left, rgb(0 0 0 / 0.4), transparent 75%); }
 
 /* The diary without its scroll timeline (phones, reduced motion, before GSAP): the cover lies open. */
 [data-diary-static] .diary-leaf[data-leaf="0"] { transform: rotateY(-180deg); }
@@ -142,6 +160,59 @@
 }
 
 
+/* The diary as a hardcover, after the red leather book in /reff. --leather is the cover red (a brighter, warmer
+   cousin of the design system's maroon, so the gold reads); --foil is the brass of the stamped work. */
+:root { --foil: #C9A45C; --leather: #A3191D; }
+/* The cover boards: rounded, a lit top edge, and a soft drop where the book rests. */
+.diary-board {
+  background-color: var(--leather);
+  border-radius: 6px;
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(0 0 0 / 0.3), 0 8px 18px rgb(0 0 0 / 0.35);
+}
+/* Pebbled leather: a tile of crease lines (turbulence is smallest along a network of closed cells) that the browser draws once and repeats, under a
+   broad pool of light and a darker rim, so the board is never evenly coloured. Costs nothing per frame. */
+.diary-leather {
+  border-radius: inherit;
+  background-image:
+    radial-gradient(ellipse at 38% 32%, rgb(255 255 255 / 0.1), transparent 62%),
+    radial-gradient(ellipse at 50% 50%, transparent 55%, rgb(0 0 0 / 0.3) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='turbulence' baseFrequency='.055' numOctaves='3' seed='8' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -14 0 0 0 1.05'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23p)'/%3E%3C/svg%3E");
+}
+.diary-foil {
+  color: var(--foil);
+  text-shadow: 0 -1px 0 rgb(0 0 0 / 0.55), 0 1px 0 rgb(255 236 190 / 0.25); /* stamped into the leather */
+}
+/* the cloth-ribbed strip along the spine edge of the cover */
+.diary-ribs {
+  position: absolute; top: 0; bottom: 0; left: 0; width: 38px;
+  background: repeating-linear-gradient(90deg, rgb(0 0 0 / 0.2) 0 2px, rgb(255 255 255 / 0.08) 2px 6px);
+  box-shadow: inset -2px 0 3px rgb(0 0 0 / 0.3);
+}
+/* beside the spine: the groove the cover hinges in */
+.diary-groove {
+  position: absolute; top: 0; bottom: 0; left: 40px; width: 12px;
+  background: rgb(0 0 0 / 0.26);
+  box-shadow: inset 2px 0 3px rgb(0 0 0 / 0.35), 1px 0 0 rgb(255 255 255 / 0.1), -1px 0 0 rgb(0 0 0 / 0.4);
+}
+/* Paper fibres: a tile of stretched noise, faint and warm, drawn once by the browser. Over the pages and the paper
+   scraps on the cover, so none of them is a flat colour. */
+.diary-fibre {
+  opacity: 0.5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7 .2' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35  0 0 0 0 .27  0 0 0 0 .2  0 0 0 .7 -.26'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23f)'/%3E%3C/svg%3E");
+}
+/* a raised band across the spine, with a thin foil line down its middle */
+.diary-band {
+  height: 22px;
+  background: rgb(255 255 255 / 0.07);
+  box-shadow: 0 -1px 0 rgb(0 0 0 / 0.45), 0 1px 0 rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+.diary-band::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--foil); opacity: 0.6; }
+/* the ribbon bookmark: a forked tail, shaded where it folds */
+.diary-ribbon {
+  background: linear-gradient(to right, rgb(0 0 0 / 0.25), transparent 30%, transparent 70%, rgb(0 0 0 / 0.2)), var(--rose);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 90%, 0 100%);
+}
+
 /* The cover's typing caret: blinks while "CLS" is being typed, then the component removes it. */
 .diary-caret { animation: diary-caret 0.9s steps(1) infinite; }
 @keyframes diary-caret { 50% { opacity: 0; } }
@@ -152,18 +223,17 @@
 .diary-spine-card { transition: none; }
 [data-diary-static] .diary-spine-card { opacity: 0; }
 
-/* The phone's small flat book: stickers, the spine card and the bookmark tabs would be cut off at its edges
+/* The phone's small flat book: the spine card and the bookmark tabs would be cut off at its edges
    (and the tab links are in the text below), so they stay out of it. */
-.diary-phone-book .diary-sticker,
+.diary-phone-book .diary-ribbon,
 .diary-phone-book .diary-spine-card,
 .diary-phone-book [data-beat="3"] { display: none; }
 
-/* The bar's Sable dock (ThreeUI) sits inline: its demo frame, noise and background are dropped, and the
+/* The bar's Sable dock (ThreeUI) sits inline: its demo frame and background are dropped, and the
    capsule is centred over the bar. Its labels are longer than the demo's, so links size to their text. */
 .site-dock.animated-top-dock-component {
   position: absolute; inset: 0; width: auto; height: auto; overflow: visible; container-type: normal;
   display: flex; align-items: center; justify-content: center; background: none; pointer-events: none;
 }
-.site-dock.animated-top-dock-component::after { display: none; }
 .site-dock .animated-top-dock__nav { position: relative; top: auto; left: auto; transform: none; pointer-events: auto; }
 .site-dock .animated-top-dock__link { width: auto; padding: 0 12px; }

@@ -1,0 +1,373 @@
+/* "Inside the club". Light --mut is #5f5b53, not the brief's #7d786e: that one is 3.5:1 on the paper. */
+.root {
+  --bg: #e9e6df; --ink: #171614; --mut: #5f5b53; --line: #bdb8ac; --acc: #6b1f2a; --slab: #141312;
+  --paper: #e9e6df;
+  --card-h: 100svh; /* full screen */
+  --rail: 90px;
+  --head: 136px;
+  --serif: "Lora", Georgia, serif;
+  --hand: "Handlee", "Segoe Print", "Bradley Hand", cursive;
+  position: relative;
+  /* The sticky frame plus MAX (--n chapters of 1.7 cards). The engine sets the exact px. */
+  --n: 3;
+  height: calc(100svh + var(--n) * 1.7 * var(--card-h));
+}
+
+.root[data-theme="dark"] {
+  --bg: #1c1b19; --ink: #ece8df; --mut: #9a9587; --line: #3a3833; --acc: #d08a94; --slab: #0c0c0b;
+}
+
+.frame {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+}
+
+.card {
+  position: relative;
+  width: 100%;
+  height: var(--card-h);
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--bg);
+  color: var(--ink);
+  transition: background-color 0.3s, color 0.3s;
+}
+
+/* Left rail: binder hole and a rule down its edge. */
+.rail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--rail);
+  border-right: 1px solid var(--line);
+  background: var(--bg);
+  z-index: 2;
+}
+.ring {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  width: 52px;
+  height: 52px;
+  translate: -50% 0;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+}
+
+/* Header band: top bar and eyebrow. Chapters slide behind it. */
+.head {
+  position: absolute;
+  top: 0;
+  left: var(--rail);
+  right: 0;
+  height: var(--head);
+  padding: 20px 24px 0;
+  background: var(--bg);
+  z-index: 2;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 56px;
+  padding: 0 8px 0 20px;
+  border: 1px solid var(--line);
+  font-family: var(--hand);
+  font-size: 18px;
+}
+.tab {
+  display: inline-block;
+  padding: 4px 0;
+  border-bottom: 3px solid transparent;
+  color: var(--ink);
+  text-decoration: none;
+}
+.tabOn { border-bottom-color: var(--ink); }
+.tabNo { color: var(--mut); }
+.join {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.joinDot {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--slab);
+  color: var(--paper);
+  transition: background-color 0.2s;
+}
+.join:hover .joinDot { background: var(--acc); }
+.eyebrow {
+  margin: 18px 0 0;
+  font: 600 16px/1.2 var(--serif);
+  letter-spacing: 0.14em;
+  font-variant-caps: all-small-caps;
+  color: var(--mut);
+}
+
+/* Chapters: 1.7 cards tall, stacked one after another until the engine takes over. */
+.chapter {
+  position: absolute;
+  top: 0;
+  left: var(--rail);
+  right: 0;
+  height: 170%;
+  transform: translateY(calc(var(--i) * 100%));
+  will-change: transform;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 24px;
+  padding: 0 64px 0 32px;
+}
+.numeral {
+  grid-column: 1 / 4;
+  align-self: start;
+  margin-top: var(--head);
+  /* line-height .8 lets the glyph tops rise out of the box; the padding keeps them clear of the header */
+  padding-top: 0.14em;
+  font: 400 clamp(160px, 22vw, 260px)/0.8 var(--hand);
+  color: var(--ink);
+  will-change: transform;
+}
+.cols {
+  grid-column: 4 / 13;
+  display: grid;
+  grid-template-columns: 4fr 5fr;
+  column-gap: 24px;
+  margin: var(--head) 0 30px;
+  padding-top: 24px;
+  border-top: 6px solid var(--ink);
+}
+.title {
+  margin: 0;
+  font: 700 38px/1.15 var(--hand);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.cadence {
+  margin: 10px 0 0;
+  font: 400 18px/1.4 var(--hand);
+  color: var(--acc);
+}
+.colC {
+  display: flex;
+  flex-direction: column;
+}
+.body {
+  margin: 0;
+  font: 400 22px/1.55 var(--serif);
+  color: var(--ink);
+}
+.foot { margin-top: auto; }
+.body2 {
+  margin: 0;
+  font: 400 18px/1.55 var(--serif);
+  color: var(--mut);
+}
+.meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  margin: 14px 0 0;
+  font: 400 14px/1.4 var(--serif);
+  color: var(--mut);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.meta dt { font-variant-caps: all-small-caps; letter-spacing: 0.08em; }
+.meta dd { margin: 0; color: var(--ink); }
+.chapter:hover .meta,
+.chapter:focus-within .meta { opacity: 1; }
+
+/* Dots on the right edge. 44px hit areas around 10px dots. */
+.dots {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  translate: 0 -50%;
+  display: flex;
+  flex-direction: column;
+  z-index: 2;
+}
+.dot {
+  width: 44px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.dot::before {
+  content: "";
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: auto;
+  border-radius: 50%;
+  background: var(--line);
+  transition: background-color 0.25s;
+}
+.dot[aria-current]::before { background: var(--acc); }
+.dot:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
+
+.cue {
+  position: absolute;
+  bottom: 20px;
+  left: calc(var(--rail) + 32px);
+  margin: 0;
+  font: 600 16px/1 var(--serif);
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.14em;
+  color: var(--mut);
+  z-index: 2;
+  transition: opacity 0.4s;
+}
+
+/* The slab: covers the whole card when the scroll reaches MAX. Paper text in both themes. */
+.slab {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 36px;
+  padding: 48px calc(var(--rail) + 32px);
+  background: var(--slab);
+  color: var(--paper);
+  transform: translateY(calc(var(--n) * 170%));
+  will-change: transform;
+}
+.slabHeading {
+  margin: 0;
+  max-width: 14ch;
+  font: 400 clamp(40px, 6vw, 88px)/1.05 var(--hand);
+}
+.cta {
+  display: inline-block;
+  padding: 14px 28px;
+  border-radius: 999px;
+  background: var(--paper);
+  color: #171614;
+  font: 600 18px/1 var(--serif);
+  text-decoration: none;
+  transition: background-color 0.2s, color 0.2s;
+}
+.cta:hover,
+.cta:focus-visible { background: #6b1f2a; color: var(--paper); }
+
+/* Along the bottom edge, right of the SCROLL cue: progress slider and the theme toggle. The slab covers them. */
+.controls {
+  position: absolute;
+  bottom: 12px;
+  left: calc(var(--rail) + 140px);
+  right: 64px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 40px;
+}
+.slider {
+  flex: 1;
+  height: 24px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+  --track: var(--line);
+  --thumb: var(--ink);
+}
+.slider::-webkit-slider-runnable-track { height: 2px; background: var(--track); }
+.slider::-moz-range-track { height: 2px; background: var(--track); }
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--thumb);
+}
+.slider::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--thumb); }
+.toggle {
+  margin-left: auto;
+  padding: 8px 4px;
+  border: 0;
+  background: none;
+  color: var(--mut);
+  font: 600 16px/1 var(--serif);
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+}
+
+/* Phones: one column, numeral on top with a paper band so text slides under it. */
+@media (max-width: 767px) {
+  .root { --rail: 44px; --head: 132px; }
+  .ring { width: 28px; height: 28px; top: 20px; }
+  .head { padding: 14px 12px 0; }
+  .bar { height: 48px; padding: 0 4px 0 12px; font-size: 15px; gap: 8px; }
+  .joinText { display: none; }
+  .joinDot { width: 32px; height: 32px; }
+  .eyebrow { margin-top: 14px; font-size: 13px; }
+  .chapter {
+    display: flex;
+    flex-direction: column;
+    padding: 0 44px 0 16px;
+  }
+  .numeral {
+    position: relative;
+    z-index: 1;
+    font-size: 30vw;
+    padding-bottom: 8px;
+    background: var(--bg);
+  }
+  .cols {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: 8px;
+  }
+  .colC { flex: 1; }
+  .title { font-size: 28px; }
+  .body { font-size: 18px; }
+  .body2 { font-size: 16px; margin-top: 16px; }
+  .slab { padding: 32px 24px; }
+  .slider { visibility: hidden; }
+  .controls { left: calc(var(--rail) + 110px); right: 44px; }
+}
+
+/* Reduced motion: no pin, no engine. Chapters, numerals and the slab sit in normal flow. */
+@media (prefers-reduced-motion: reduce) {
+  .root { height: auto; }
+  .frame { position: static; height: auto; }
+  .card { height: auto; }
+  .controls { position: static; justify-content: flex-end; padding: 0 24px; }
+  .head { position: relative; left: auto; margin-left: var(--rail); height: auto; padding-bottom: 8px; }
+  .chapter,
+  .slab {
+    position: relative;
+    inset: auto;
+    height: auto;
+    transform: none;
+  }
+  .chapter { margin-left: var(--rail); padding-top: 32px; padding-bottom: 48px; }
+  .slab { margin-left: 0; }
+  .numeral,
+  .cols { margin-top: 0; }
+  .dots,
+  .cue,
+  .slider { display: none; }
+  .meta { opacity: 1; }
+}
