@@ -440,9 +440,11 @@ class Garden {
  * cuts the stems). The real text must live in the DOM beside the canvas.
  * `setColors` repaints in new colours at any time (theme switch) without replaying the growth.
  */
-export function mountGarden(canvas: HTMLCanvasElement, o: Opts): { destroy: () => void; setColors: (c: GardenColors) => void } {
+export function mountGarden(canvas: HTMLCanvasElement, o: Opts): { destroy: () => void; setColors: (c: GardenColors) => void; pause: () => void; resume: () => void } {
   const G = new Garden(canvas, o);
   let dead = false, raf = 0, timer = 0, started = false;
+  // Held (a page-change flight is on screen): no new frames, and the name doesn't start growing until it ends.
+  let held = false, waiting = false;
   const cleanups: Array<() => void> = [];
 
   const start = () => {
@@ -471,11 +473,11 @@ export function mountGarden(canvas: HTMLCanvasElement, o: Opts): { destroy: () =
   };
   // The frame loop runs only while the canvas is on screen; the observer below restarts it.
   let looping = false;
-  const loop = () => { looping = G.visible; raf = looping ? requestAnimationFrame(loop) : 0; G.frame(); };
+  const loop = () => { looping = G.visible && !held; raf = looping ? requestAnimationFrame(loop) : 0; G.frame(); };
 
   // wait for the face so letter widths are measured with the real font
   const fontReady = document.fonts ? document.fonts.load(`700 100px ${o.fontFamily}`).catch(() => {}) : Promise.resolve();
-  fontReady.then(start);
+  fontReady.then(() => (held ? (waiting = true) : start()));
 
   const ro = new ResizeObserver(() => { if (G.W) G.resize(); });
   ro.observe(canvas);
@@ -483,7 +485,7 @@ export function mountGarden(canvas: HTMLCanvasElement, o: Opts): { destroy: () =
 
   const io = new IntersectionObserver(([e]) => {
     G.visible = e.isIntersecting;
-    if (G.visible && started && !looping && !dead) loop();
+    if (G.visible && started && !looping && !dead && !held) loop();
   });
   io.observe(canvas);
   cleanups.push(() => io.disconnect());
@@ -514,6 +516,12 @@ export function mountGarden(canvas: HTMLCanvasElement, o: Opts): { destroy: () =
       cancelAnimationFrame(raf);
       clearTimeout(timer);
       cleanups.forEach((f) => f());
+    },
+    pause: () => { held = true; },
+    resume: () => {
+      held = false;
+      if (waiting) (waiting = false), start();
+      else if (G.visible && started && !looping && !dead) loop();
     },
     setColors: (c) => {
       G.C = c;

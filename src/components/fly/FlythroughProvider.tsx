@@ -1,7 +1,7 @@
 // The page-change flythrough. A router blocker catches every move between the society's pages (dock, menu,
 // links, back/forward), snapshots the screen, and lets the route change happen under an opaque canvas: the
 // page tilts back into a C-shaped strip (reff/CLS 3D scroll world.html), slides to the target, and flattens
-// into it. The target page mounts held (useLanded() is false) and is snapshotted for the landing frame.
+// into it. Animation loops hold still meanwhile (hold.ts), so both snapshots are exactly what is on screen.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useBlocker, useLocation, useNavigate, type Blocker } from "react-router";
@@ -11,21 +11,21 @@ import { SECTIONS, flightDistance, sectionIndex } from "@/lib/sections";
 import { cached, captureScreen, invalidateAll, keepOnly, remember, titleCard } from "./capture";
 import { drawChrome } from "./chrome";
 import { TIMING, slideSeconds } from "./math";
+import { firstFrameLoads, setHeld } from "./hold";
 import { createStage, type Stage, type Tile } from "./stage";
 import css from "./fly.module.css";
 
 type State = "idle" | "capturing" | "tilting" | "travelling" | "landing";
 type Timeline = ReturnType<Awaited<ReturnType<typeof loadGsap>>["gsap"]["timeline"]>;
 type Flight = {
-  fi: number; ti: number; y: number; oldMain: Element | null;
-  from: ImageBitmap; fromOwned: boolean; owned: ImageBitmap[]; target?: ImageBitmap;
+  fi: number; ti: number; oldMain: Element | null;
+  from: ImageBitmap; owned: ImageBitmap[]; target?: ImageBitmap;
   tl?: Timeline; flatAt: number; seen: boolean; ready: boolean; atPause: boolean; degraded: boolean;
 };
 
-const Ctx = createContext({ flying: false, landed: true });
-/** False while a flight is landing on this page: hold intros until it turns true. */
-export const useLanded = () => useContext(Ctx).landed;
-export const useFlying = () => useContext(Ctx).flying;
+const Ctx = createContext(false);
+/** True from the click to the landing (Layout skips its page fade then). */
+export const useFlying = () => useContext(Ctx);
 
 let can: boolean | undefined;
 const canFly = () =>
@@ -52,7 +52,6 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
   const location = useLocation();
   const navigate = useNavigate();
   const [flying, setFlying] = useState(false);
-  const [landed, setLanded] = useState(true);
   const st = useRef<State>("idle");
   const pending = useRef<string | null>(null);
   const flight = useRef<Flight | null>(null);
@@ -88,10 +87,10 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
       idle(async () => {
         const i = sectionIndex(window.location.pathname);
         if (i < 0 || st.current !== "idle") return;
-        const y = scrollY, b = await captureScreen().catch(() => undefined);
+        const b = await captureScreen().catch(() => undefined);
         if (!b) return;
         if (st.current !== "idle" || sectionIndex(window.location.pathname) !== i) return b.close();
-        remember(SECTIONS[i].id, b, y);
+        remember(SECTIONS[i].id, b);
       });
     }, 2500); // ponytail: each capture holds the main thread ~300 ms; move it off-thread if that's felt
   }, []);
@@ -102,35 +101,30 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
     drawChrome(bg.current!.getContext("2d")!, s.view, Math.min(devicePixelRatio, 2), p.scroll, p.morph, SECTIONS);
     const on = Math.max(0, Math.min(SECTIONS.length - 1, Math.round(p.scroll / s.view.h)));
     list.current!.style.opacity = String(p.morph);
+    hud.current!.style.transform = `translateY(${(1 - p.morph) * 100}%)`; // rises with the tilt, sinks with the flatten
     [...list.current!.children].forEach((li, i) => ((li as HTMLElement).dataset.on = String(i === on)));
   }
 
   async function fly(fromPath: string, toPath: string) {
-    const fi = sectionIndex(fromPath), ti = sectionIndex(toPath), y = scrollY;
+    const fi = sectionIndex(fromPath), ti = sectionIndex(toPath);
     st.current = "capturing";
     flushSync(() => setFlying(true)); // inert now; the old page will also leave without its fade
+    setHeld(true); // and its loops freeze, so the snapshot below is the screen
 
-    // The screen as it is. Past the budget, a snapshot taken at this same scroll will do; past the limit, no flight.
+    // The screen as it is now: always live (an older snapshot of a moving page jumps back in time on the swap).
+    // Past the limit, no flight.
     const live = captureScreen().catch(() => undefined);
-    let from = await Promise.race([live, after(TIMING.captureBudgetMs)]);
-    let fromOwned = !!from;
+    const from = await Promise.race([live, after(TIMING.captureFailMs)]);
     if (!from) {
-      from = cached(SECTIONS[fi].id, y);
-      if (from) live.then((b) => b?.close());
-      else {
-        from = await Promise.race([live, after(TIMING.captureFailMs - TIMING.captureBudgetMs)]);
-        fromOwned = !!from;
-        if (!from) live.then((b) => b?.close());
-      }
-    }
-    if (!from) {
+      live.then((b) => b?.close());
       st.current = "idle";
+      setHeld(false);
       flushSync(() => setFlying(false));
       return proceed();
     }
 
     const f: Flight = {
-      fi, ti, y, from, fromOwned, oldMain: document.getElementById("main"), owned: [],
+      fi, ti, from, oldMain: document.getElementById("main"), owned: [],
       flatAt: 0, seen: false, ready: false, atPause: false, degraded: false,
     };
     flight.current = f;
@@ -158,7 +152,6 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
     wrap.current!.style.opacity = "";
     wrap.current!.dataset.on = "true";
     blockInput(true);
-    flushSync(() => setLanded(false));
     st.current = "tilting";
     proceed(); // the target mounts under the cover, held
 
@@ -178,7 +171,6 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
       onComplete: () => land(f),
     }));
     hud.current!.textContent = "LOCATING…";
-    hud.current!.dataset.up = "true";
     tl.to(p, { morph: 1, duration: tilt, ease: "power3.inOut" }, 0);
     tl.call(() => { st.current = "travelling"; hud.current!.textContent = `TARGET: ${label}`; }, [], tilt - overlap);
     tl.to(p, { scroll: ti * VH, duration: slide, ease: "power2.inOut" }, tilt - overlap);
@@ -192,7 +184,7 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
         if (flight.current === f && !f.ready) (f.degraded = true), tl.resume();
       }, 400);
     });
-    tl.call(() => { st.current = "landing"; hud.current!.dataset.up = "false"; }, [], f.flatAt);
+    tl.call(() => void (st.current = "landing"), [], f.flatAt);
     tl.to(p, { morph: 0, duration: flatten, ease: "power3.inOut" }, f.flatAt);
     if (freeze.current === "end") tl.addPause(tl.duration() - 1 / 120);
     if (freeze.current !== "start") tl.play();
@@ -204,7 +196,7 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
     resetScroll();
     await document.fonts.ready;
     const imgs = [...document.querySelectorAll<HTMLImageElement>("#main img")].filter((im) => im.getBoundingClientRect().top < innerHeight);
-    await Promise.race([Promise.all(imgs.map((im) => im.decode().catch(() => {}))), after(600)]);
+    await Promise.race([Promise.all([...imgs.map((im) => im.decode().catch(() => {})), firstFrameLoads()]), after(600)]);
     await nextFrame();
     await nextFrame();
     trace("target capture start");
@@ -226,10 +218,11 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
       w.style.transition = w.style.opacity = "";
       stage.current?.setTiles([]);
       blockInput(false);
-      flushSync(() => { setFlying(false); setLanded(true); });
+      flushSync(() => setFlying(false));
+      setHeld(false); // the target's loops start from the frame the flight landed on
       dispatchEvent(new CustomEvent("fly:landed", { detail: { id: SECTIONS[f.ti].id } }));
-      if (f.fromOwned) remember(SECTIONS[f.fi].id, f.from, f.y);
-      if (f.target) remember(SECTIONS[f.ti].id, f.target, 0);
+      remember(SECTIONS[f.fi].id, f.from);
+      if (f.target) remember(SECTIONS[f.ti].id, f.target);
       f.owned.forEach((b) => b.close());
       if (resized.current) (invalidateAll(), (resized.current = false));
       else keepOnly([f.ti - 1, f.ti, f.ti + 1].filter((i) => SECTIONS[i]).map((i) => SECTIONS[i].id));
@@ -304,6 +297,7 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
       flight.current?.tl?.kill();
       flight.current = null;
       blockInput(false);
+      setHeld(false);
       const c = stage.current;
       stage.current = null;
       if (c) (c.dispose(), wrap.current?.querySelector("canvas:not([data-bg])")?.remove());
@@ -323,6 +317,7 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
         if (tl) (tl.paused() ? tl.resume() : tl.play());
       },
       textures: () => stage.current?.textures() ?? 0,
+      hold: setHeld, // freeze the page's loops as a click would, for a reference screenshot
       debug: () => {
         const f = flight.current;
         return f && { progress: f.tl?.progress(), paused: f.tl?.paused(), time: f.tl?.time(), flatAt: f.flatAt, ready: f.ready, atPause: f.atPause, degraded: f.degraded, seen: f.seen };
@@ -331,7 +326,7 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
   }, []);
 
   return (
-    <Ctx.Provider value={{ flying, landed }}>
+    <Ctx.Provider value={flying}>
       <div className="contents" inert={flying}>
         {children}
       </div>

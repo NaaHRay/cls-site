@@ -4,6 +4,7 @@
  * Assets: public/tunnel/atlas0.jpg, atlas1.jpg, atlas2.jpg
  */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { firstFrameNeeds, holdDuringFlight } from "@/components/fly/hold";
 import { useNavigate } from "react-router";
 import * as THREE from "three";
 import { QUIZZERS_NAME, posterTarget } from "@/content/quizzers/copy";
@@ -105,11 +106,13 @@ export default function PosterTunnel({
     });
     const cells = new THREE.Mesh(geo, cellMat); cells.frustumCulled = false;
 
-    [0, 1, 2].forEach((i) => ldr.load(`${basePath}atlas${i}.jpg`, (t) => {
+    [0, 1, 2].forEach((i) => firstFrameNeeds(new Promise<void>((done) => ldr.load(`${basePath}atlas${i}.jpg`, (t) => {
       t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       t.minFilter = THREE.LinearMipmapLinearFilter; loaded.push(t);
       (cellMat.uniforms as any)["A" + i].value = t;
-    }));
+      if (held && !raf) frame(last); // held by a flight: draw it in, clock still stopped
+      done();
+    }, undefined, () => done()))));
 
     /* the hole at the far end shows the tunnel again, turned: the loop folds into itself */
     const holeMat = new THREE.RawShaderMaterial({
@@ -278,11 +281,18 @@ export default function PosterTunnel({
       const dir = Math.hypot(sx, sy) < 0.08 ? "Straight ahead" : (Math.abs(sx) > Math.abs(sy) ? (sx > 0 ? "Bending right" : "Bending left") : (sy > 0 ? "Bending down" : "Bending up"));
       const txt = (inside ? "Following you · " : "Drifting · ") + dir;
       if (txt !== lastDir) { lastDir = txt; setDirText(txt); }
-      raf = requestAnimationFrame(frame);
+      raf = held ? 0 : requestAnimationFrame(frame); // held: keep this frame until the flight ends
     };
     raf = requestAnimationFrame((t) => { last = t; t0 = t; frame(t); });
+    // A page-change flight is on screen: hold still, then carry on with the clock moved past the pause.
+    let held = false, heldAt = 0;
+    const unhold = holdDuringFlight(
+      () => { held = true; heldAt = performance.now(); },
+      () => { held = false; if (raf) return; const now = performance.now(); t0 += now - heldAt; last = now; raf = requestAnimationFrame(frame); },
+    );
 
     return () => {
+      unhold();
       cancelAnimationFrame(raf); ro.disconnect();
       wrap.removeEventListener("pointermove", onMove); wrap.removeEventListener("pointerleave", onLeave); wrap.removeEventListener("click", onClick);
       wrap.removeEventListener("wheel", onWheel); wrap.removeEventListener("touchstart", onTS); wrap.removeEventListener("touchmove", onTM);
