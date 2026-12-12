@@ -233,6 +233,25 @@ const CHECKS = {
     await b.close();
   },
 
+  async stageFails() {
+    // WebGL2 passes the probe but the strip can't get a context (the browser's context cap): the move still
+    // happens, and the site is left usable — not inert, not frozen, still navigable.
+    const { ctx, page } = await open("/");
+    await page.evaluate(() => {
+      // canFly() has already probed (on load, for the idle snapshot); every context from here on fails.
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...a) {
+        return type === "webgl2" ? null : get.call(this, type, ...a);
+      };
+    });
+    await dockClub(page, "Writers' Guild");
+    await page.waitForURL("**/writers-guild", { timeout: 5000 });
+    await page.waitForFunction(() => window.__fly.state() === "idle" && !document.querySelector("[inert]"), null, { timeout: 3000 });
+    await dockHome(page);
+    await page.waitForURL(BASE + "/", { timeout: 5000 });
+    await ctx.close();
+  },
+
   async slowTarget() {
     const { ctx, page } = await open("/");
     const cdp = await ctx.newCDPSession(page);

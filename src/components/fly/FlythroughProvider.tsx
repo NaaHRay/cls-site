@@ -105,7 +105,35 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
     [...list.current!.children].forEach((li, i) => ((li as HTMLElement).dataset.on = String(i === on)));
   }
 
+  // A flight that can't start (no snapshot in time, no WebGL context) leaves no trace: the move just happens.
+  function abort() {
+    const f = flight.current;
+    flight.current = null;
+    f?.tl?.kill();
+    f?.from.close();
+    f?.owned.forEach((b) => b.close());
+    wrap.current!.dataset.on = "false";
+    blockInput(false);
+    st.current = "idle";
+    setHeld(false);
+    flushSync(() => setFlying(false));
+    proceed();
+    const next = pending.current;
+    pending.current = null;
+    if (next) navigate(next);
+  }
+
   async function fly(fromPath: string, toPath: string) {
+    try {
+      await start(fromPath, toPath);
+    } catch (e) {
+      console.warn("flythrough off:", e);
+      can = false; // the next moves just happen
+      abort();
+    }
+  }
+
+  async function start(fromPath: string, toPath: string) {
     const fi = sectionIndex(fromPath), ti = sectionIndex(toPath);
     st.current = "capturing";
     flushSync(() => setFlying(true)); // inert now; the old page will also leave without its fade
@@ -117,10 +145,7 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
     const from = await Promise.race([live, after(TIMING.captureFailMs)]);
     if (!from) {
       live.then((b) => b?.close());
-      st.current = "idle";
-      setHeld(false);
-      flushSync(() => setFlying(false));
-      return proceed();
+      return abort();
     }
 
     const f: Flight = {
@@ -196,7 +221,11 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
     resetScroll();
     await document.fonts.ready;
     const imgs = [...document.querySelectorAll<HTMLImageElement>("#main img")].filter((im) => im.getBoundingClientRect().top < innerHeight);
-    await Promise.race([Promise.all([...imgs.map((im) => im.decode().catch(() => {})), firstFrameLoads()]), after(600)]);
+    // Loads a page registered (hold.ts) get longer: a late snapshot only means the flatten's pause fades instead.
+    await Promise.all([
+      Promise.race([Promise.all(imgs.map((im) => im.decode().catch(() => {}))), after(600)]),
+      Promise.race([firstFrameLoads(), after(1200)]),
+    ]);
     await nextFrame();
     await nextFrame();
     trace("target capture start");
