@@ -1,4 +1,4 @@
-// Quizzer's Circuit image pipeline. Reads docs/quizzers/inventory.json and the originals (never written
+// Quizzers' Circuit image pipeline. Reads docs/quizzers/inventory.json and the originals (never written
 // to), and writes public/quizzers/<sha12>-{480,960}.{avif,webp} plus src/content/quizzers/manifest.json.
 // Idempotent: an output that already exists is skipped. Run `npm run quizzers:inventory` first.
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -37,7 +37,7 @@ for (const r of inv.records) {
     aspect: r.aspect,
     base: `/quizzers/${id}`,
     lqip: `data:image/webp;base64,${lqip.toString("base64")}`,
-    alt: `Quizzer's Circuit poster ${manifest.length + 1}`,
+    alt: `Quizzers' Circuit poster ${manifest.length + 1}`,
   });
 }
 
