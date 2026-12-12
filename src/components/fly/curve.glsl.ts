@@ -23,11 +23,11 @@ void main() {
   float s = (uScroll + uAnchor - aPy) / uUPX;
   vec3 c = curveAt(s);
   vec3 curved = vec3(x, c.y, c.z);
-  vec3 flat = vec3(x, -(aPy - uScroll) / uUPX + uVH / 2., 0.);
+  vec3 flatPos = vec3(x, -(aPy - uScroll) / uUPX + uVH / 2., 0.);
   vS = s;
   vU = aU;
   vV = (aPy - uTileTop) / uTileH;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(mix(flat, curved, uMorph), 1.);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(mix(flatPos, curved, uMorph), 1.);
 }
 `;
 
@@ -47,5 +47,6 @@ void main() {
   float shade = (1. - .28 * far) * mix(.82, 1., smoothstep(0., .03, edge));
   c.rgb *= mix(1., shade, uMorph);
   gl_FragColor = c;
+  #include <colorspace_fragment>
 }
 `;
