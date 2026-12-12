@@ -1,4 +1,4 @@
-// The Writers Guild scene (three.js 0.165). One value P (0..1) drives everything; see timeline.ts.
+// The Writers' Guild scene (three.js 0.165). One value P (0..1) drives everything; see timeline.ts.
 // Lights use physical units, so the Study's r128 intensities are multiplied by PI and decay is 0.
 import * as THREE from "three";
 import { phase, outro, ending, smooth, trackLength, INTRO, OUTRO } from "./timeline";
@@ -32,7 +32,7 @@ const TAN = Math.tan(THREE.MathUtils.degToRad(18)); // half of fov 36
 export function createScene(canvas: HTMLCanvasElement, projects: Project[], opts: Opts) {
   const { mobile, still } = opts;
   const n = projects.length;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: true }); // readable, for the flythrough snapshot
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.setClearColor("#2b2724");

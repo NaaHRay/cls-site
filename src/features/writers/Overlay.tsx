@@ -1,14 +1,11 @@
-// Ordinary DOM over the canvas: headline crossfade, counter, ticks, pager, the CTA and the outro link.
+// Ordinary DOM over the canvas: headline crossfade, counter, ticks, pager, and the CTA.
 // Fades read --f (focus) and --o (outro), which the scene writes on the stage every frame.
 import type { Ref } from "react";
-import { Link } from "react-router";
-import { CLUBS } from "@/content/clubs";
 import { SPREADS } from "./timeline";
 import type { Project } from "./art";
 import type { Hud } from "./scene";
 
 const pad = (v: number) => String(v).padStart(2, "0");
-const next = CLUBS[CLUBS.findIndex((c) => c.slug === "writers-guild") + 1];
 
 type Props = {
   projects: Project[];
@@ -77,27 +74,16 @@ export default function Overlay({ projects, hud, cta, onTick, step }: Props) {
         href={`#wg-${book.slug}`}
         aria-label={`More from ${book.name}`}
         data-show="false"
-        className="t-body-sm pointer-events-auto invisible absolute left-0 top-0 rounded-pill bg-ivory px-5 py-2 text-ink-black opacity-0 transition-opacity duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ivory data-[show=true]:visible data-[show=true]:opacity-100"
+        className="t-body-sm pointer-events-auto invisible absolute! left-0 top-0 glass glass-light rounded-pill px-5 py-2 text-ivory opacity-0 transition-opacity duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ivory data-[show=true]:visible data-[show=true]:opacity-100"
       >
         <span className="max-md:hidden">More from {book.name}</span>
         <span className="md:hidden" aria-hidden>More</span>
       </a>
 
-      {next && (
-        <Link
-          to={`/sub-clubs/${next.slug}`}
-          // Ivory over the dark room, ink once the blank page is in.
-          style={{ opacity: "var(--o, 0)", color: "color-mix(in srgb, var(--color-ink-black) calc(var(--w, 0) * 100%), var(--color-ivory))" }}
-          className={`t-h3 pointer-events-auto absolute bottom-9 left-7 underline-offset-4 hover:underline max-md:bottom-10 max-md:left-4 ${hud.outro ? "visible" : "invisible"}`}
-        >
-          Next: {next.name} →
-        </Link>
-      )}
-
       {step && (
         <div className="pointer-events-auto absolute bottom-8 right-7 flex gap-3 max-md:bottom-6 max-md:right-4">
           {[["Previous", step.prev], ["Next", step.next]].map(([label, fn]) => (
-            <button key={label as string} type="button" onClick={fn as () => void} className="t-body-sm rounded-pill border border-ivory/50 px-5 py-2 hover:bg-ivory/10 focus-visible:outline-2 focus-visible:outline-ivory">
+            <button key={label as string} type="button" onClick={fn as () => void} className="glass glass-light t-body-sm rounded-pill px-5 py-2 text-ivory focus-visible:outline-2 focus-visible:outline-ivory">
               {label as string}
             </button>
           ))}

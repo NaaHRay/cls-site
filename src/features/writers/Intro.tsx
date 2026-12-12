@@ -1,7 +1,8 @@
-// The first screen of /sub-clubs/writers-guild: the pencil title and pinned notes (pinboard.ts), played
+// The first screen of /sub-clubs/writers-guild: the pencil title on the wall (pinboard.ts), played
 // once on load at 24 fps, then held. Scrolling on starts the book flight below. Reduced motion: the
 // finished frame, no playback.
 import { useEffect, useRef, useState } from "react";
+import { holdDuringFlight } from "@/components/fly/hold";
 import { createPinboard, FPS, FRAMES } from "./pinboard";
 
 const fontsReady = () =>
@@ -21,7 +22,7 @@ export default function Intro() {
       const canvas = ref.current;
       if (dead || !canvas) return;
       const board = createPinboard(canvas, plate);
-      let f = reduced ? FRAMES : 1, raf = 0, t0 = 0;
+      let f = reduced ? FRAMES : 1, raf = 0, t0 = 0, held = false, seen = false;
       const finish = () => {
         f = FRAMES;
         board.draw(f);
@@ -31,10 +32,10 @@ export default function Intro() {
         f = Math.min(FRAMES, 1 + ((now - t0) / 1000) * FPS);
         board.draw(f);
         if (f >= FRAMES) return finish();
-        raf = requestAnimationFrame(tick);
+        raf = held ? 0 : requestAnimationFrame(tick); // held: stay on this frame; play() picks up from it
       };
       const play = () => {
-        if (raf || f >= FRAMES) return;
+        if (raf || f >= FRAMES || held) return;
         t0 = performance.now() - ((f - 1) / FPS) * 1000;
         raf = requestAnimationFrame(tick);
       };
@@ -44,7 +45,7 @@ export default function Intro() {
       if (import.meta.env.DEV) (window as unknown as { __pb?: (n: number) => void }).__pb = (n) => ((cancelAnimationFrame(raf), (raf = 0), (f = n)), board.draw(n));
       // Off screen: stop, and leave the finished frame so coming back never shows a half-drawn title.
       const io = new IntersectionObserver(([e]) => {
-        if (e.isIntersecting) return play();
+        if ((seen = e.isIntersecting)) return play();
         cancelAnimationFrame(raf);
         raf = 0;
         if (f < FRAMES) finish();
@@ -55,7 +56,9 @@ export default function Intro() {
         board.draw(f);
       });
       ro.observe(canvas);
+      const unhold = holdDuringFlight(() => void (held = true), () => ((held = false), seen && play()));
       cleanup = () => {
+        unhold();
         cancelAnimationFrame(raf);
         io.disconnect();
         ro.disconnect();
@@ -68,8 +71,8 @@ export default function Intro() {
   }, []);
 
   return (
-    <section aria-label="Writers Guild" className="relative h-svh min-h-[560px] overflow-hidden bg-[#26231c]">
-      <h1 className="sr-only">Writers Guild</h1>
+    <section aria-label="Writers' Guild" className="relative h-svh min-h-[560px] overflow-hidden bg-[#26231c]">
+      <h1 className="sr-only">Writers' Guild</h1>
       <canvas ref={ref} aria-hidden="true" className="absolute inset-0 h-full w-full" />
       <p className={`t-caption pointer-events-none absolute bottom-12 left-1/2 -translate-x-1/2 text-ink-black/60 transition-opacity duration-700 max-md:bottom-10 ${done ? "opacity-100" : "opacity-0"}`}>
         Scroll to fly through

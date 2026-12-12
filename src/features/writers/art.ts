@@ -3,23 +3,18 @@
 import * as THREE from "three";
 import data from "../../../content/writers/editions.json";
 
-export type Edition = { date: string; title: string; body: string; credit: string };
+export type Edition = { title: string; body: string; credit: string; example?: string };
 export type Project = { slug: string; name: string; cadence: string; editions: Edition[]; cover: string; ink: string };
 
 // Cover colours from the site palette (src/styles/tokens.css). Change a book's colour here.
 export const BOOKS: Record<string, { cover: string; ink: string }> = {
-  napowrimo: { cover: "#801F2C", ink: "#F2EFE6" },
-  "story-writing": { cover: "#1C2B8F", ink: "#F2EFE6" },
+  "writers-nook": { cover: "#1C2B8F", ink: "#F2EFE6" },
   obverse: { cover: "#5D5956", ink: "#F2EFE6" },
-  "poetry-dump": { cover: "#FF3B1F", ink: "#111111" }, // ivory is too faint on rose
+  "phrase-of-the-week": { cover: "#801F2C", ink: "#F2EFE6" },
 };
 
-/** The four books, each with its newest four editions. */
-export const PROJECTS: Project[] = data.projects.map((p) => ({
-  ...p,
-  ...BOOKS[p.slug],
-  editions: [...p.editions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4),
-}));
+/** The books, in shelf order; editions print in the order the JSON lists them. */
+export const PROJECTS: Project[] = data.projects.map((p) => ({ ...p, ...BOOKS[p.slug] }));
 
 const HAND = '"Handlee", "Segoe Print", cursive';
 const SLAB = '"Antic Slab", Rockwell, serif';
@@ -73,9 +68,6 @@ export function wrapText(g: CanvasRenderingContext2D, text: string, maxWidth: nu
 const lines = (g: CanvasRenderingContext2D, rows: string[], x: number, y: number, step: number) =>
   rows.forEach((r, i) => g.fillText(r, x, y + i * step));
 
-const longDate = (iso: string) =>
-  new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-
 export const coverArt = (p: Project) =>
   tex((g, w, h) => {
     g.fillStyle = p.cover;
@@ -90,7 +82,7 @@ export const coverArt = (p: Project) =>
     g.font = `64px ${HAND}`;
     lines(g, wrapText(g, p.name, w - 120, 2), w / 2, h * 0.44, 70);
     g.font = `20px ${SLAB}`;
-    g.fillText("Writers Guild", w / 2, h * 0.88);
+    g.fillText("Writers' Guild", w / 2, h * 0.88);
   });
 
 export const titlePage = (p: Project) =>
@@ -99,20 +91,18 @@ export const titlePage = (p: Project) =>
     g.fillStyle = INK;
     g.textAlign = "center";
     g.font = `54px ${HAND}`;
-    g.fillText(p.name, w / 2, h * 0.38);
+    lines(g, wrapText(g, p.name, w - 100, 2), w / 2, h * 0.3, 60);
     g.font = `22px ${SLAB}`;
     g.fillText(p.cadence, w / 2, h * 0.455);
     g.font = `16px ${SLAB}`;
-    g.fillText("Writers Guild · CLS", w / 2, h * 0.9);
+    g.fillText("Writers' Guild · CLS", w / 2, h * 0.9);
   });
 
-/** Left half of an edition: date, title, credit. */
+/** Left half of an edition: title and credit. */
 export const editionLeft = (e: Edition, page: number) =>
   tex((g, w, h) => {
     paper(g, w, h);
     g.fillStyle = INK;
-    g.font = `18px ${SLAB}`;
-    g.fillText(longDate(e.date), 56, 86);
     g.font = `46px ${HAND}`;
     lines(g, wrapText(g, e.title, w - 112, 4), 56, h * 0.34, 54);
     g.font = `20px ${SLAB}`;
@@ -121,17 +111,46 @@ export const editionLeft = (e: Edition, page: number) =>
     g.fillText(String(page), 56, h - 40);
   });
 
-/** Right half of an edition: the body, cut at 14 lines (18 for poems). */
-export const editionRight = (p: Project, e: Edition, page: number) =>
+/** Right half of an edition: the body, cut at 14 lines. */
+export const editionRight = (e: Edition, page: number) =>
   tex((g, w, h) => {
     paper(g, w, h);
     g.fillStyle = INK;
-    const poem = p.slug === "poetry-dump";
-    g.font = `${poem ? 24 : 21}px ${poem ? HAND : SLAB}`;
-    lines(g, wrapText(g, e.body, w - 112, poem ? 18 : 14), 56, 100, poem ? 32 : 31);
+    g.font = `21px ${SLAB}`;
+    lines(g, wrapText(g, e.body, w - 112, 14), 56, 100, 31);
     g.font = `14px ${SLAB}`;
     g.textAlign = "right";
     g.fillText(String(page), w - 56, h - 40);
+  });
+
+/** One phrase on one page: phrase, meaning, example, who sent it in. A missing entry is a bare page. */
+const phrasePage = (e: Edition | undefined, page: number) =>
+  tex((g, w, h) => {
+    paper(g, w, h);
+    g.fillStyle = INK;
+    g.font = `14px ${SLAB}`;
+    g.fillText(String(page), 56, h - 40);
+    if (!e) return;
+    let y = 104;
+    const block = (text: string, size: number, font: string, step: number, gap: number) => {
+      g.font = `${size}px ${font}`;
+      const rows = wrapText(g, text, w - 112, 8);
+      lines(g, rows, 56, y, step);
+      y += rows.length * step + gap;
+    };
+    block(e.title, 44, HAND, 50, 22);
+    block(e.body, 21, SLAB, 30, 26);
+    block("Example", 24, HAND, 30, 6);
+    block(e.example ?? "", 19, SLAB, 28, 24);
+    block(e.credit, 18, SLAB, 24, 0);
+  });
+
+/** The eight pages after the title spread, left to right. Phrases take a page each, other entries a spread. */
+export const bookPages = (p: Project) =>
+  Array.from({ length: 8 }, (_, i) => {
+    if (p.slug === "phrase-of-the-week") return phrasePage(p.editions[i], i + 2);
+    const e = p.editions[i >> 1];
+    return i % 2 ? editionRight(e, i + 2) : editionLeft(e, i + 2);
   });
 
 // Loose pages for the cloud: one big Handlee glyph or a short word each.
