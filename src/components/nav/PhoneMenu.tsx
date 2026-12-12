@@ -64,7 +64,7 @@ export default function PhoneMenu() {
       <button
         ref={opener}
         type="button"
-        className="md:hidden t-label text-ink py-2 cursor-pointer"
+        className="glass md:hidden t-label text-ink py-2 px-4 cursor-pointer"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
@@ -90,7 +90,7 @@ export default function PhoneMenu() {
         >
           <div className="flex items-center justify-between h-[56px] shrink-0">
             <span className="t-meta text-ink-muted">Crescent Literary Society</span>
-            <button type="button" className="t-label text-ink py-2 cursor-pointer" onClick={close}>
+            <button type="button" className="glass t-label text-ink py-2 px-4 cursor-pointer" onClick={close}>
               Close
             </button>
           </div>

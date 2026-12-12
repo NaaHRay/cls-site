@@ -1,4 +1,6 @@
-import { useLocation, useNavigate } from "react-router";
+import { useRef, useState, type FocusEvent, type PointerEvent } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
+import { CLUBS } from "@/content/clubs";
 import { AnimatedTopDock, type DockItem } from "@/shaders/animated-top-dock/AnimatedTopDock";
 import "@/shaders/threeui.css";
 import { NAV_LINKS } from "./links";
@@ -18,11 +20,36 @@ const ICONS: Record<(typeof NAV_LINKS)[number]["to"], DockItem["icon"]> = {
 
 const ITEMS: DockItem[] = NAV_LINKS.map((l) => ({ id: l.to, label: l.label.toUpperCase(), icon: ICONS[l.to] }));
 
+// Hover (or focus) the Sub-clubs button and the four clubs drop out beneath it as buttons in the dock's own design.
+const isSubClubs = (el: EventTarget | null) => !!(el as Element | null)?.closest?.("button.animated-top-dock__link")?.textContent?.includes("SUB-CLUBS");
+
 export default function SiteDock() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const active = NAV_LINKS.find((l) => (l.to === "/" ? pathname === "/" : pathname.startsWith(l.to)))?.to;
+  const fly = useRef<HTMLElement>(null);
+  const timer = useRef<number>(0);
+  const [x, setX] = useState<number | null>(null);
+  const keep = () => window.clearTimeout(timer.current);
+  const later = () => { keep(); timer.current = window.setTimeout(() => setX(null), 220); };
+  const reveal = (e: PointerEvent | FocusEvent) => {
+    const el = e.target as Element;
+    if (fly.current?.contains(el)) return keep();
+    if (!isSubClubs(el)) return later();
+    keep();
+    const b = el.closest("button")!.getBoundingClientRect(), o = (fly.current?.offsetParent as HTMLElement).getBoundingClientRect();
+    setX(b.left + b.width / 2 - o.left);
+  };
   return (
-    <AnimatedTopDock className="site-dock" items={ITEMS} activeId={active ?? ""} onSelect={(to) => navigate(to)} />
+    <div className="contents" onPointerOver={reveal} onPointerLeave={later} onFocus={reveal} onBlur={(e) => !fly.current?.contains(e.relatedTarget as Node) && later()}>
+      <AnimatedTopDock className="site-dock" items={ITEMS} activeId={active ?? ""} onSelect={(to) => navigate(to)} />
+      <nav ref={fly} aria-label="Sub-clubs" data-open={x !== null} className="animated-top-dock__nav site-dock-fly" style={x === null ? undefined : { left: x }}>
+        {CLUBS.map((c) => (
+          <Link key={c.slug} to={`/sub-clubs/${c.slug}`} tabIndex={x === null ? -1 : 0} onClick={() => setX(null)} className={`animated-top-dock__item animated-top-dock__link${pathname.startsWith(`/sub-clubs/${c.slug}`) ? " is-here" : ""}`}>
+            <span>{c.name.toUpperCase()}</span>
+          </Link>
+        ))}
+      </nav>
+    </div>
   );
 }

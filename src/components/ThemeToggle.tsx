@@ -8,7 +8,7 @@ export default function ThemeToggle() {
   return (
     <button
       type="button"
-      className="t-label text-ink-muted hover:text-ink transition-colors duration-[180ms] cursor-pointer py-2"
+      className="glass t-label text-ink-muted hover:text-ink transition-colors duration-[180ms] cursor-pointer py-2 px-4"
       aria-label={`Switch to ${next} theme`}
       onClick={() => {
         setTheme(next);

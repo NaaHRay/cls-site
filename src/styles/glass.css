@@ -1,0 +1,112 @@
+/* Liquid glass for every clickable button: a see-through tint over a blurred backdrop, a lit rim, a bevelled
+   edge, and a soft light that follows the mouse (src/lib/glass.ts sets --gx and --gy). Unlayered on purpose,
+   so it wins over the .btn rules in the components layer. Variants change only the custom properties:
+   --glass-tint, --glass-a (tint strength), --glass-blur. */
+.glass,
+.btn {
+  --gx: 50%;
+  --gy: 0%;
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--glass-tint, #fff) var(--glass-a, 16%), transparent);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 3px)) saturate(1.6) brightness(1.05);
+  backdrop-filter: blur(var(--glass-blur, 3px)) saturate(1.6) brightness(1.05);
+  box-shadow:
+    0 1px 1px #00000028,
+    0 4px 5px -3px #00000038,
+    0 12px 20px -10px #00000035,
+    inset 0 9px 12px -8px #00000050,
+    inset 0 -9px 9px -7px #ffffffd0,
+    inset 5px 0 8px -7px #0000004a,
+    inset -5px 0 8px -7px #00000035;
+  transition:
+    box-shadow 0.3s,
+    background-color 0.2s,
+    color 0.2s,
+    opacity 0.3s;
+}
+/* The rim: a conic highlight cut down to a 1.5px ring. */
+.glass::before,
+.btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(from 180deg, #ffffffdf 0deg, #ffffff60 36deg, #ffffff05 68deg, #00000021 112deg, #ffffff18 155deg, #ffffff 190deg, #ffffffb3 217deg, #ffffff06 256deg, #0000000f 300deg, #ffffff15 335deg, #ffffffdf 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+/* The light under the mouse. */
+.glass::after,
+.btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: radial-gradient(ellipse 90px 48px at var(--gx) var(--gy), #ffffff66 0%, #ffffff2a 36%, #ffffff00 78%);
+  opacity: 0;
+  transition: opacity 0.25s;
+  pointer-events: none;
+}
+.glass:hover::after,
+.glass:focus-visible::after,
+.btn:hover::after,
+.btn:focus-visible::after {
+  opacity: 1;
+}
+.glass:hover,
+.btn:hover {
+  --glass-blur: 1px;
+}
+.glass:not(.btn):active {
+  transform: scale(0.985);
+}
+
+/* The call-to-action: burgundy glass on light grounds, light glass on dark ones (the tokens pick which). */
+.btn-filled {
+  --glass-tint: var(--btn-fill);
+  --glass-a: 84%;
+  --glass-blur: 2px;
+}
+.btn-filled:active {
+  --glass-a: 96%;
+}
+.btn-secondary {
+  --glass-tint: #fff;
+  --glass-a: 18%;
+}
+.btn-secondary:active {
+  --glass-a: 34%;
+}
+/* Glass on a dark ground or a photo: lighter tint, ivory type. */
+.glass-dark {
+  --glass-tint: #141312;
+  --glass-a: 78%;
+}
+.glass-light {
+  --glass-tint: #fff;
+  --glass-a: 20%;
+}
+
+/* No backdrop blur (older browsers, or the system's transparency effects switched off): the tints stay as
+   they are, so type keeps its contrast; only the blur goes. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .btn {
+    --glass-blur: 0px;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .btn {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
