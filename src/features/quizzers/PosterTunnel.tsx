@@ -51,7 +51,7 @@ export default function PosterTunnel({
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     let renderer: THREE.WebGLRenderer;
-    try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: "high-performance" }); }
+    try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: true }); } // readable, for the flythrough snapshot
     catch { setNoGL(true); return; }
     const DPR = Math.min(window.devicePixelRatio || 1, 1.5);
     renderer.setPixelRatio(DPR); renderer.setClearColor(0x000000, 1);
