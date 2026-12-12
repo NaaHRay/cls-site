@@ -1,0 +1,236 @@
+// Browser checks for the page-change flythrough (src/components/fly). Needs the dev server (npm run dev).
+// node scripts/fly.e2e.mjs [check ...]        (BASE=http://localhost:5173 by default; no names = all checks)
+// Chromium runs on the GPU: in software GL the Editorial shelf runs at 2 fps and every timing here breaks.
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const BASE = process.env.BASE ?? "http://localhost:5173";
+const GPU = ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"];
+const browser = await chromium.launch({ args: GPU });
+
+async function open(path, { width = 1440, height = 900, reduced = false, b = browser } = {}) {
+  const ctx = await b.newContext({ viewport: { width, height }, reducedMotion: reduced ? "reduce" : "no-preference" });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 300)));
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.goto(BASE + path, { waitUntil: "networkidle" });
+  await page.evaluate(() => document.fonts.ready);
+  // Watch the stage: did it ever show, how far did it fade, did its canvas size change.
+  await page.evaluate(() => {
+    const s = document.querySelector("[data-fly=stage]");
+    Object.assign(window, { __seen: false, __flights: 0, __minOpacity: 1, __widths: new Set() });
+    let was = "false";
+    new MutationObserver(() => {
+      if (s.dataset.on === "true") window.__seen = true;
+      if (s.dataset.on !== was && (was = s.dataset.on) === "true") window.__flights++;
+      if (s.style.opacity !== "") window.__minOpacity = Math.min(window.__minOpacity, +getComputedStyle(s).opacity);
+    }).observe(s, { attributes: true });
+    const tick = () => {
+      if (s.dataset.on === "true") {
+        window.__minOpacity = Math.min(window.__minOpacity, +getComputedStyle(s).opacity);
+        const gl = s.querySelector("canvas:not([data-bg])");
+        if (gl) window.__widths.add(gl.width);
+      }
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  return { ctx, page, errors };
+}
+
+const state = (page) => page.evaluate(() => window.__fly.state());
+const seen = (page) => page.evaluate(() => window.__seen);
+
+/** Waits until a flight has finished (or none ran) and the page is interactive again. */
+async function settled(page, timeout = 6000) {
+  await page.waitForFunction(() => window.__fly.state() === "idle" && document.querySelector("[data-fly=stage]").dataset.on === "false" && !document.querySelector("[inert]"), null, { timeout });
+}
+
+/** Waits for a flight to start (the stage shows), then for it to land; re-arms the watcher for the next. */
+async function landed(page, timeout = 6000) {
+  await page.waitForFunction(() => window.__seen, null, { timeout: 3000 });
+  await settled(page, timeout);
+  await page.evaluate(() => (window.__seen = false));
+}
+
+/** The dock's Sub-clubs fly-out (desktop). */
+async function dockClub(page, name) {
+  await page.getByRole("button", { name: /SUB-CLUBS/ }).first().hover();
+  await page.getByRole("link", { name: new RegExp(name.toUpperCase()) }).first().click();
+}
+const dockHome = (page) => page.getByRole("button", { name: /^HOME/ }).first().click();
+
+const CHECKS = {
+  async nav() {
+    const { ctx, page, errors } = await open("/");
+    await page.waitForTimeout(3500); // the idle snapshot of Home
+    await dockClub(page, "Writers' Guild");
+    await page.waitForTimeout(150);
+    assert.notEqual(await state(page), "idle", "a flight starts on a dock click");
+    await page.waitForFunction(() => document.querySelector("[data-fly=hud]").textContent === "TARGET: WRITERS' GUILD", null, { timeout: 3000 });
+    await settled(page, 5000);
+    assert.equal(new URL(page.url()).pathname, "/sub-clubs/writers-guild");
+    assert.equal(await page.evaluate(() => scrollY), 0, "lands at the top");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  },
+
+  async editorialHud() {
+    // The shelf blocks the main thread for seconds on load (pre-existing), so this one waits longer.
+    const { ctx, page, errors } = await open("/");
+    await page.getByRole("button", { name: /EDITORIAL BOARD/ }).first().click();
+    await page.waitForFunction(() => document.querySelector("[data-fly=hud]").textContent === "TARGET: EDITORIAL", null, { timeout: 4000 });
+    await settled(page, 20000);
+    assert.equal(new URL(page.url()).pathname, "/editorial-board");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  },
+
+  async back() {
+    const { ctx, page, errors } = await open("/");
+    await dockClub(page, "House of Debaters");
+    await landed(page);
+    await page.goBack();
+    await landed(page); // back flies
+    assert.equal(new URL(page.url()).pathname, "/");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  },
+
+  async phone() {
+    const { ctx, page, errors } = await open("/", { width: 375, height: 812 });
+    await page.getByRole("button", { name: "Menu" }).click();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Order of Improv" }).click();
+    await landed(page);
+    assert.equal(new URL(page.url()).pathname, "/sub-clubs/order-of-improv");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  },
+
+  async wheel() {
+    const { ctx, page } = await open("/sub-clubs/house-of-debaters");
+    await page.mouse.move(700, 450);
+    await page.mouse.wheel(0, 2000);
+    await page.waitForTimeout(1200);
+    assert.equal(await seen(page), false, "a wheel scroll never flies");
+    assert.ok((await page.evaluate(() => scrollY)) > 0, "the wheel still scrolls");
+    await ctx.close();
+  },
+
+  async keys() {
+    const { ctx, page, errors } = await open("/");
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(600);
+    assert.equal(await seen(page), false, "arrows never fly");
+    await page.goto(BASE + "/sub-clubs/house-of-debaters", { waitUntil: "networkidle" });
+    // Fresh document: re-arm the watcher.
+    await page.evaluate(() => { const s = document.querySelector("[data-fly=stage]"); window.__seen = false; new MutationObserver(() => s.dataset.on === "true" && (window.__seen = true)).observe(s, { attributes: true }); });
+    await page.keyboard.press("End");
+    await page.waitForTimeout(1500);
+    await page.keyboard.press("PageDown");
+    await landed(page);
+    assert.equal(new URL(page.url()).pathname, "/sub-clubs/order-of-improv");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  },
+
+  async queue() {
+    const { ctx, page, errors } = await open("/");
+    await dockClub(page, "Writers' Guild");
+    await page.waitForURL("**/writers-guild"); // mid-flight: the target is in history now
+    await dockHome(page).catch(() => {}); // inert mid-flight: ignored
+    await page.goBack({ waitUntil: "commit" }); // queued, flies after the landing
+    // The queued flight starts the moment the first lands, so wait for both in one go.
+    await page.waitForFunction(() => window.__flights === 2 && location.pathname === "/", null, { timeout: 10000 });
+    await settled(page);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  },
+
+  async plain() {
+    const { ctx, page } = await open("/");
+    await page.getByRole("button", { name: /SUB-CLUBS/ }).first().click();
+    await page.waitForURL("**/sub-clubs");
+    await page.waitForTimeout(800);
+    assert.equal(await seen(page), false, "an unregistered page doesn't fly");
+    await ctx.close();
+    const q = await open("/sub-clubs/quizzers-circuit/about");
+    await q.page.locator("a.qz-back").click();
+    await q.page.waitForURL("**/sub-clubs/quizzers-circuit");
+    await q.page.waitForTimeout(800);
+    assert.equal(await seen(q.page), false, "moving inside one club doesn't fly");
+    await q.ctx.close();
+  },
+
+  async reduced() {
+    const { ctx, page, errors } = await open("/", { reduced: true });
+    await dockClub(page, "Writers' Guild");
+    await page.waitForURL("**/writers-guild");
+    await page.waitForTimeout(800);
+    assert.equal(await seen(page), false, "reduced motion: no flight");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  },
+
+  async nowebgl() {
+    const b = await chromium.launch({ args: ["--disable-webgl", "--disable-webgl2", "--disable-gpu"] });
+    const { page } = await open("/", { b });
+    await dockClub(page, "Writers' Guild");
+    await page.waitForURL("**/writers-guild");
+    await page.waitForTimeout(800);
+    assert.equal(await seen(page), false, "no WebGL2: no flight");
+    await b.close();
+  },
+
+  async slowTarget() {
+    const { ctx, page } = await open("/");
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 800, downloadThroughput: -1, uploadThroughput: -1 });
+    await dockClub(page, "Order of Improv");
+    await page.waitForTimeout(300);
+    await landed(page, 8000); // never hangs on the strip
+    assert.ok((await page.evaluate(() => window.__minOpacity)) < 1, "a late target lands with the fade");
+    await page.waitForURL("**/order-of-improv", { timeout: 30000 });
+    await ctx.close();
+  },
+
+  async resize() {
+    const { ctx, page, errors } = await open("/");
+    await dockClub(page, "Quizzers' Circuit");
+    await page.waitForTimeout(500);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await landed(page);
+    assert.equal(await page.evaluate(() => window.__widths.size), 1, "the strip keeps its size mid-flight");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  },
+
+  async strict() {
+    const { ctx, page, errors } = await open("/");
+    for (let i = 0; i < 5; i++) {
+      if (i % 2) await dockHome(page); else await dockClub(page, "Writers' Guild");
+      await page.waitForTimeout(300);
+      await landed(page);
+    }
+    assert.equal(await page.evaluate(() => window.__fly.textures()), 0, "no GPU textures left at rest");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  },
+};
+
+const only = process.argv.slice(2);
+let failed = 0;
+for (const [name, run] of Object.entries(CHECKS)) {
+  if (only.length && !only.includes(name)) continue;
+  try {
+    await run();
+    console.log(`ok   ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`FAIL ${name}: ${e.message.split("\n")[0]}`);
+  }
+}
+await browser.close();
+process.exit(failed ? 1 : 0);
