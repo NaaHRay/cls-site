@@ -2,7 +2,7 @@
 // hinged at the spine, and four leaves that bend as they turn. Spine at x = 0, pages face +z.
 import * as THREE from "three";
 import { LEAVES } from "./timeline";
-import { coverArt, editionLeft, editionRight, titlePage, type Project } from "./art";
+import { bookPages, coverArt, titlePage, type Project } from "./art";
 
 export const W = 1.75, H = 2.45; // one page
 const BLOCK = 0.05; // page block thickness
@@ -61,12 +61,12 @@ export function makeBook(p: Project) {
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
   };
-  const [e1, e2, e3, e4] = p.editions;
+  const pages = bookPages(p);
 
   const board = box(W + 0.06, H + 0.08, 0.05, new THREE.MeshStandardMaterial({ color: coverColour, roughness: 0.7 }));
   board.position.set(W / 2, 0, -0.03);
   // BoxGeometry face order: +x, -x, +y, -y, +z, -z. The right block's top is spread 5's right page.
-  const right = box(W, H, BLOCK, [cream, cream, cream, cream, mat(editionRight(p, e4, 9)), cream]);
+  const right = box(W, H, BLOCK, [cream, cream, cream, cream, mat(pages[7]), cream]);
   right.position.set(W / 2, 0, BLOCK / 2);
   // Left block: its top is the inside cover (spread 1's left page); the open cover lies beneath it.
   const left = box(W, H, BLOCK, [cream, cream, cream, cream, inside, cream]);
@@ -79,11 +79,8 @@ export function makeBook(p: Project) {
   cover.add(coverMesh);
   pose.add(cover);
 
-  // Leaf k: back = edition k's left page; front = title page (k = 0) or edition k-1's right page.
-  const eds = [e1, e2, e3, e4];
-  const leaves = Array.from({ length: LEAVES }, (_, k) =>
-    makeLeaf(k === 0 ? titlePage(p) : editionRight(p, eds[k - 1], 2 * k + 1), editionLeft(eds[k], 2 * k + 2), k),
-  );
+  // Leaf k: back = spread k+2's left page; front = title page (k = 0) or spread k+1's right page.
+  const leaves = Array.from({ length: LEAVES }, (_, k) => makeLeaf(k === 0 ? titlePage(p) : pages[2 * k - 1], pages[2 * k], k));
   leaves.forEach((l) => pose.add(l.group));
 
   // A fixed spot on spread 5's right page, where the CTA link sits (pose space).

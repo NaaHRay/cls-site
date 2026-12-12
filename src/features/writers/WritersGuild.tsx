@@ -1,10 +1,11 @@
-// /sub-clubs/writers-guild: four books in flight. The same editions also render as plain lists:
+// /sub-clubs/writers-guild: three books in flight. The same editions also render as plain lists:
 // visually hidden for screen readers and search, or as the whole page when WebGL is missing.
 import { useState } from "react";
 import { PROJECTS } from "./art";
 import Intro from "./Intro";
 import Stage from "./Stage";
 import ClubScroll from "@/components/club-scroll/ClubScroll";
+import { clubStory } from "@/components/club-scroll/story";
 import { writers } from "@/content/clubs";
 
 export default function WritersGuild() {
@@ -21,12 +22,11 @@ export default function WritersGuild() {
               <p className="t-caption text-ink-muted">{p.cadence}</p>
               <ol className="mt-4 flex flex-col gap-4">
                 {p.editions.map((e) => (
-                  <li key={e.date + e.title}>
+                  <li key={e.title + e.body}>
                     <p className="t-body">{e.title}</p>
-                    <p className="t-caption text-ink-muted">
-                      {e.credit} · <time dateTime={e.date}>{e.date}</time>
-                    </p>
+                    <p className="t-caption text-ink-muted">{e.credit}</p>
                     <p className="t-body-sm mt-1 whitespace-pre-line">{e.body}</p>
+                    {e.example && <p className="t-body-sm mt-1">Example: {e.example}</p>}
                   </li>
                 ))}
               </ol>
@@ -34,7 +34,7 @@ export default function WritersGuild() {
           ))}
         </div>
       </div>
-      <ClubScroll club={writers} />
+      <ClubScroll story={clubStory(writers)} />
     </>
   );
 }

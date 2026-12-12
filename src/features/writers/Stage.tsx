@@ -8,7 +8,7 @@ import { createScene, type Hud } from "./scene";
 import Overlay from "./Overlay";
 import type { Project } from "./art";
 
-const TRACK_VH = 820; // 700 for the books + the ending; try 1000 if page turns feel rushed
+const TRACK_VH = 670; // three books + the ending; try 1000 if page turns feel rushed
 
 type Scene = ReturnType<typeof createScene>;
 const fontsReady = () =>
@@ -109,7 +109,7 @@ export default function Stage({ projects, onFail }: { projects: Project[]; onFai
   };
 
   return (
-    <section ref={section} aria-label="The Writers Guild books" style={{ height: reduced ? undefined : `${TRACK_VH}vh` }}>
+    <section ref={section} aria-label="The Writers' Guild books" style={{ height: reduced ? undefined : `${TRACK_VH}vh` }}>
       <div ref={stage} className="sticky top-0 h-svh min-h-[560px] overflow-hidden bg-[#2b2724]">
         <div ref={holder} className="absolute inset-0" />
         <Overlay
