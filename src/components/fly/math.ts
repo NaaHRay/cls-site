@@ -5,7 +5,9 @@ const DEG = Math.PI / 180;
 
 export const SHAPE = { HW: 1.8, A: 1.0, RAD: 10, TM: 40 * DEG, TM_PORTRAIT: 30 * DEG } as const;
 
-export const TIMING = { tilt: 0.55, flatten: 0.55, overlap: 0.12, captureBudgetMs: 120, captureFailMs: 1200 } as const; // fail: the spec's 400 ms is under a live capture here (280-530 ms)
+// captureFailMs: the spec's 400 ms is under a live capture here (280-560 ms); its 120 ms cache budget is unused
+// because a cached frame of a moving page jumps back in time on the swap.
+export const TIMING = { tilt: 0.55, flatten: 0.55, overlap: 0.12, captureFailMs: 1200 } as const;
 
 export type Vec3 = [number, number, number];
 

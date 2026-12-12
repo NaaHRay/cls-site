@@ -7,16 +7,35 @@ export const captureScale = () => Math.min(devicePixelRatio, 1.5);
 
 const flip = (c: HTMLCanvasElement) => createImageBitmap(c, { imageOrientation: "flipY" });
 
-// Skip the flythrough's own layers, and anything wholly below the fold: it can't move what's above it,
-// and cloning it is most of the capture's cost (Home: 1150 ms whole, 390 ms cut).
+// Cloning is most of a capture's cost (Home at the top: 1150 ms whole, 340 ms cut; at the foot, uncut: 1055 ms),
+// so what's off screen goes in as empty boxes: an off-screen element keeps its own computed size and margins
+// but not its children. Where a child's margin could collapse through it (a plain block with no padding or
+// border on that side), its children are kept and judged the same way instead. Fixed elements always stay.
+const offScreen = (r: DOMRect) => r.bottom <= 0 || r.top >= innerHeight;
+let boxed = new WeakMap<Element, boolean>(); // reset by each capture
+function emptiable(el: Element) {
+  let v = boxed.get(el);
+  if (v !== undefined) return v;
+  const cs = getComputedStyle(el), d = cs.display;
+  const px = (k: string) => parseFloat(cs.getPropertyValue(k)) || 0;
+  v =
+    offScreen(el.getBoundingClientRect()) &&
+    cs.position !== "fixed" &&
+    !d.startsWith("inline") && d !== "contents" &&
+    (!/^(block|list-item)$/.test(d) || cs.overflow !== "visible" || cs.float !== "none" || /absolute|fixed/.test(cs.position) ||
+      (px("padding-top") + px("border-top-width") > 0 && px("padding-bottom") + px("border-bottom-width") > 0));
+  boxed.set(el, v);
+  return v;
+}
 const onScreen = (n: Node) => {
-  if (!(n instanceof Element)) return true;
-  if (n.hasAttribute("data-fly") || n.tagName === "IFRAME") return false; // iframes: their canvases are painted in after
-  return n.getBoundingClientRect().top < innerHeight || getComputedStyle(n).position === "fixed";
+  if (n instanceof Element && (n.hasAttribute("data-fly") || n.tagName === "IFRAME")) return false; // iframes: their canvases are painted in after
+  const p = n.parentElement;
+  return !p || !emptiable(p) || (n instanceof Element && getComputedStyle(n).position === "fixed");
 };
 
 /** The viewport, exactly as shown: the whole body, shifted by the scroll and cut to one screen. */
 export async function captureScreen(): Promise<ImageBitmap> {
+  boxed = new WeakMap();
   const html = document.documentElement;
   const canvas = await domToCanvas(document.body, {
     width: innerWidth,
@@ -47,32 +66,27 @@ function paintFrames(out: HTMLCanvasElement) {
   }
 }
 
-// Each page's last snapshot and the scroll it was taken at: a start-of-flight stand-in only while that still matches.
-type Shot = { bmp: ImageBitmap; scrollY: number };
-const cache = new Map<string, Shot>();
+// Each page's last snapshot: stand-ins for the pages a flight passes, and for the target until it's captured.
+const cache = new Map<string, ImageBitmap>();
 const key = (id: string) => `${id}@${innerWidth}x${innerHeight}`;
 
-export function remember(id: string, bmp: ImageBitmap, atScroll = 0) {
+export function remember(id: string, bmp: ImageBitmap) {
   const k = key(id), old = cache.get(k);
-  if (old && old.bmp !== bmp) old.bmp.close();
-  cache.set(k, { bmp, scrollY: atScroll });
+  if (old && old !== bmp) old.close();
+  cache.set(k, bmp);
 }
 
-/** A section's snapshot at the current size; with `atScroll`, only one taken at that scroll. */
-export function cached(id: string, atScroll?: number): ImageBitmap | undefined {
-  const s = cache.get(key(id));
-  return s && (atScroll === undefined || Math.abs(s.scrollY - atScroll) < 1) ? s.bmp : undefined;
-}
+export const cached = (id: string) => cache.get(key(id));
 
 export function invalidateAll() {
-  cache.forEach((s) => s.bmp.close());
+  cache.forEach((b) => b.close());
   cache.clear();
 }
 
 /** Keep only these sections' snapshots (at the current size); close the rest. */
 export function keepOnly(ids: string[]) {
   const keep = new Set(ids.map(key));
-  for (const [k, s] of cache) if (!keep.has(k)) (s.bmp.close(), cache.delete(k));
+  for (const [k, b] of cache) if (!keep.has(k)) (b.close(), cache.delete(k));
 }
 
 // Title card grounds, in the society palette, per section (the reference's colours).

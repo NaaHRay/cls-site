@@ -3,6 +3,7 @@
 // Chromium runs on the GPU: in software GL the Editorial shelf runs at 2 fps and every timing here breaks.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import sharp from "sharp";
 
 const BASE = process.env.BASE ?? "http://localhost:5173";
 const GPU = ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"];
@@ -61,6 +62,55 @@ async function dockClub(page, name) {
 }
 const dockHome = (page) => page.getByRole("button", { name: /^HOME/ }).first().click();
 
+
+/** Share of pixels whose largest channel difference is over 24 (two same-size PNG screenshots). */
+// The share of pixels that differ, below the dock's band (the dock answers the click itself: its menu closes).
+const DOCK = 120;
+async function diff(a, b) {
+  const [x, y] = await Promise.all([a, b].map(async (p) => {
+    const { data, info } = await sharp(p).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    return data.subarray(DOCK * info.width * 4);
+  }));
+  let bad = 0;
+  for (let i = 0; i < x.length; i += 4) if (Math.max(Math.abs(x[i] - y[i]), Math.abs(x[i + 1] - y[i + 1]), Math.abs(x[i + 2] - y[i + 2])) > 24) bad++;
+  return bad / (x.length / 4);
+}
+const SEAM = 0.005; // the most a flight's first or last frame may differ from the live page
+// ...except the tunnel's: it draws a frame or more after landing before the test can hold it again, and its
+// static tiles are fresh noise every frame (3-10% measured). Landing on the tunnel before its posters was 33-60%.
+const SEAM_AT = { "/sub-clubs/quizzers-circuit": 0.2 };
+const DUMP = process.env.DUMP; // a folder: failing pixel checks save their two screenshots there
+// Not the Editorial Board: its shelf is a separate app in an iframe whose loop no flight can hold, and which
+// takes seconds to boot (so a flight lands on its empty stage). editorialHud covers its flight.
+const ROUTES = ["/", "/sub-clubs/writers-guild", "/sub-clubs/quizzers-circuit", "/sub-clubs/house-of-debaters", "/sub-clubs/order-of-improv", "/join"];
+const CLUB = { "/sub-clubs/writers-guild": "Writers' Guild", "/sub-clubs/quizzers-circuit": "Quizzers' Circuit", "/sub-clubs/house-of-debaters": "House of Debaters", "/sub-clubs/order-of-improv": "Order of Improv" };
+/** Puts the pointer on the control that goes to `to` (so the screenshot shows its hover), returns the click. */
+async function aim(page, to) {
+  let el;
+  if (to === "/") el = page.getByRole("button", { name: /^HOME/ }).first();
+  else if (to === "/editorial-board") el = page.getByRole("button", { name: /EDITORIAL BOARD/ }).first();
+  else if (to === "/join") el = page.getByRole("link", { name: "Join the society" }).last();
+  else {
+    await page.getByRole("button", { name: /SUB-CLUBS/ }).first().hover();
+    el = page.getByRole("link", { name: new RegExp(CLUB[to].toUpperCase()) }).first();
+  }
+  await el.scrollIntoViewIfNeeded();
+  await el.hover();
+  await page.waitForTimeout(400); // hover transitions done
+  // A raw click where the pointer already is: locator.click() may scroll first, and a person's click doesn't.
+  const r = await el.boundingBox();
+  return () => page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+}
+const frames = (page, n = 2) => page.evaluate((n) => new Promise((r) => { const f = () => (n-- ? requestAnimationFrame(f) : r()); f(); }), n);
+async function pixelCheck(name, route, a, b) {
+  const d = await diff(a, b), seam = SEAM_AT[route] ?? SEAM;
+  if (d >= seam && DUMP) {
+    const tag = `${name}${route.replaceAll("/", "_")}`;
+    await Promise.all([sharp(a).toFile(`${DUMP}/${tag}-live.png`), sharp(b).toFile(`${DUMP}/${tag}-stage.png`)]);
+  }
+  return `${route} ${(d * 100).toFixed(2)}%${d < seam ? "" : " ✗"}`;
+}
+
 const CHECKS = {
   async nav() {
     const { ctx, page, errors } = await open("/");
@@ -80,7 +130,7 @@ const CHECKS = {
     // The shelf blocks the main thread for seconds on load (pre-existing), so this one waits longer.
     const { ctx, page, errors } = await open("/");
     await page.getByRole("button", { name: /EDITORIAL BOARD/ }).first().click();
-    await page.waitForFunction(() => document.querySelector("[data-fly=hud]").textContent === "TARGET: EDITORIAL", null, { timeout: 4000 });
+    await page.waitForFunction(() => document.querySelector("[data-fly=hud]").textContent === "TARGET: EDITORIAL", null, { timeout: 12000 }); // past the stall
     await settled(page, 20000);
     assert.equal(new URL(page.url()).pathname, "/editorial-board");
     assert.deepEqual(errors, []);
@@ -217,6 +267,47 @@ const CHECKS = {
     assert.equal(await page.evaluate(() => window.__fly.textures()), 0, "no GPU textures left at rest");
     assert.deepEqual(errors, []);
     await ctx.close();
+  },
+
+  async firstFrame() {
+    const out = [];
+    for (const route of ROUTES) {
+      const { ctx, page } = await open(route);
+      await page.waitForTimeout(3500);
+      const click = await aim(page, route === "/" ? "/sub-clubs/writers-guild" : "/");
+      // Loops hold at the click (hold.ts); hold them now so the reference is the screen the click will capture.
+      await page.evaluate(() => { window.__fly.freeze("start"); window.__fly.hold(true); });
+      await frames(page);
+      const live = await page.screenshot();
+      await click();
+      await page.waitForFunction(() => window.__seen, null, { timeout: 5000 });
+      await frames(page);
+      out.push(await pixelCheck("first", route, live, await page.screenshot()));
+      await ctx.close();
+    }
+    console.log("     " + out.join("\n     "));
+    assert.ok(!out.some((l) => l.endsWith("✗")), "first frames differ from the live page");
+  },
+
+  async lastFrame() {
+    const out = [];
+    for (const route of ROUTES) {
+      const { ctx, page } = await open(route === "/" ? "/sub-clubs/writers-guild" : "/");
+      await page.waitForTimeout(2500);
+      const click = await aim(page, route);
+      await page.evaluate(() => window.__fly.freeze("end"));
+      await click();
+      await page.waitForFunction(() => { const d = window.__fly.debug(); return d && d.paused && d.progress > 0.99; }, null, { timeout: 20000 });
+      await frames(page);
+      const stage = await page.screenshot();
+      await page.evaluate(() => window.__fly.release());
+      // The frame it landed on: hold the loops again as the stage goes (a moving page moves on by the screenshot).
+      await page.waitForFunction(() => document.querySelector("[data-fly=stage]").dataset.on === "false" && (window.__fly.hold(true), true), null, { timeout: 5000, polling: "raf" });
+      out.push(await pixelCheck("last", route, await page.screenshot(), stage));
+      await ctx.close();
+    }
+    console.log("     " + out.join("\n     "));
+    assert.ok(!out.some((l) => l.endsWith("✗")), "last frames differ from the landed page");
   },
 };
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import Button from "@/components/Button";
+import { holdDuringFlight } from "@/components/fly/hold";
 import { mountGarden, type GardenColors } from "@/garden/engine";
 import { EASE } from "@/lib/motion";
 
@@ -48,7 +49,9 @@ export default function Hero() {
     // Theme switch: recolour in place, without growing again.
     const watch = new MutationObserver(() => garden.setColors(readColors()));
     watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    const unhold = holdDuringFlight(garden.pause, garden.resume);
     return () => {
+      unhold();
       watch.disconnect();
       garden.destroy();
     };
