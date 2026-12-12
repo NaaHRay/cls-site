@@ -98,11 +98,9 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: var(--slab);
   color: var(--paper);
-  transition: background-color 0.2s;
 }
-.join:hover .joinDot { background: var(--acc); }
+.join:hover .joinDot { --glass-a: 92%; }
 .eyebrow {
   margin: 18px 0 0;
   font: 600 16px/1.2 var(--serif);
@@ -139,14 +137,32 @@
   grid-column: 4 / 13;
   display: grid;
   grid-template-columns: 4fr 5fr;
-  column-gap: 24px;
+  grid-template-areas:
+    "head body"
+    "how seen"
+    "feature feature"
+    "story story"
+    "tips tips"
+    "foot foot";
+  /* the sections spread over the chapter's 1.7 screens, so none of it is left empty */
+  align-content: space-between;
+  column-gap: 32px;
+  row-gap: 28px;
   margin: var(--head) 0 30px;
   padding-top: 24px;
   border-top: 6px solid var(--ink);
 }
+.head1 { grid-area: head; }
+.body { grid-area: body; }
+.how { grid-area: how; }
+.seen { grid-area: seen; }
+.feature { grid-area: feature; }
+.story { grid-area: story; }
+.tips { grid-area: tips; }
+.body2 { grid-area: foot; max-width: 60ch; }
 .title {
   margin: 0;
-  font: 700 38px/1.15 var(--hand);
+  font: 700 clamp(40px, 4.2vw, 64px)/1.1 var(--hand);
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -155,40 +171,126 @@
 }
 .cadence {
   margin: 10px 0 0;
-  font: 400 18px/1.4 var(--hand);
+  font: 400 clamp(20px, 1.7vw, 26px)/1.4 var(--hand);
   color: var(--acc);
-}
-.colC {
-  display: flex;
-  flex-direction: column;
 }
 .body {
   margin: 0;
-  font: 400 22px/1.55 var(--serif);
+  font: 400 clamp(22px, 1.9vw, 30px)/1.5 var(--serif);
   color: var(--ink);
 }
-.foot { margin-top: auto; }
 .body2 {
   margin: 0;
-  font: 400 18px/1.55 var(--serif);
+  font: 400 clamp(18px, 1.5vw, 24px)/1.55 var(--serif);
   color: var(--mut);
 }
-.meta {
+.label {
+  margin: 0 0 12px;
+  font: 600 clamp(14px, 1.15vw, 17px)/1.2 var(--serif);
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.14em;
+  color: var(--mut);
+}
+.steps {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 2px 12px;
-  margin: 14px 0 0;
-  font: 400 14px/1.4 var(--serif);
-  color: var(--mut);
-  opacity: 0;
-  transition: opacity 0.25s;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
 }
-.meta dt { font-variant-caps: all-small-caps; letter-spacing: 0.08em; }
-.meta dd { margin: 0; color: var(--ink); }
-.chapter:hover .meta,
-.chapter:focus-within .meta { opacity: 1; }
+.steps li {
+  position: relative;
+  padding-left: 46px;
+  font: 400 clamp(18px, 1.5vw, 23px)/1.5 var(--serif);
+  color: var(--ink);
+  counter-increment: step;
+}
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -2px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--acc);
+  border-radius: 50%;
+  font: 400 15px/1 var(--hand);
+  color: var(--acc);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chips li {
+  padding: 8px 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font: 400 clamp(16px, 1.3vw, 20px)/1.4 var(--serif);
+  color: var(--ink);
+}
+.feature {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.feature .label { margin-bottom: 8px; }
+.you {
+  margin: 0;
+  max-width: 18ch;
+  font: 400 clamp(40px, 5.6vw, 88px)/1.08 var(--hand);
+  color: var(--acc);
+}
+.format {
+  margin: 12px 0 0;
+  font: 400 clamp(16px, 1.3vw, 20px)/1.5 var(--serif);
+  color: var(--mut);
+}
+.story {
+  display: grid;
+  gap: 16px 40px;
+  grid-template-columns: 1fr 1fr;
+}
+.story .label { grid-column: 1 / -1; margin: 0; }
+.story p {
+  margin: 0;
+  font: 400 clamp(19px, 1.55vw, 25px)/1.6 var(--serif);
+  color: var(--ink);
+}
+.tips ol {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: tip;
+}
+.tips li {
+  counter-increment: tip;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  font: 400 clamp(18px, 1.5vw, 23px)/1.45 var(--serif);
+  color: var(--ink);
+}
+.tips li::before {
+  content: counter(tip, decimal-leading-zero);
+  display: block;
+  margin-bottom: 10px;
+  font: 400 clamp(26px, 2.4vw, 38px)/1 var(--hand);
+  color: var(--acc);
+}
 
-/* Dots on the right edge. 44px hit areas around 10px dots. */
+.cue { z-index: 3; }
+
+/* The chapter line menu on the right edge: one short line per chapter, the hovered one and its neighbours stretch,
+   and its title fades in beside it. Rows are 28px tall; the label is out of flow, so it never widens the hit area. */
 .dots {
   position: absolute;
   top: 50%;
@@ -196,27 +298,48 @@
   translate: 0 -50%;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   z-index: 2;
 }
 .dot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   width: 44px;
-  height: 32px;
-  padding: 0;
+  height: 28px;
+  padding: 0 8px 0 0;
   border: 0;
   background: none;
   cursor: pointer;
 }
-.dot::before {
-  content: "";
+.dotLine {
   display: block;
-  width: 10px;
-  height: 10px;
-  margin: auto;
-  border-radius: 50%;
+  width: var(--w, 12px);
+  height: 3px;
+  border-radius: 2px;
   background: var(--line);
-  transition: background-color 0.25s;
+  transition: width 0.4s cubic-bezier(0.34, 1.45, 0.64, 1), background-color 0.25s;
 }
-.dot[aria-current]::before { background: var(--acc); }
+.dot[data-hot] .dotLine { background: var(--mut); }
+.dot[aria-current] .dotLine { background: var(--acc); }
+.dotLabel {
+  position: absolute;
+  right: calc(100% - 4px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink);
+  font: 600 12px/1 var(--serif);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(6px);
+  transition: opacity 0.25s, transform 0.25s;
+  pointer-events: none;
+}
+.dot[data-hot] .dotLabel { opacity: 1; transform: none; }
 .dot:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
 
 .cue {
@@ -256,60 +379,12 @@
 .cta {
   display: inline-block;
   padding: 14px 28px;
-  border-radius: 999px;
-  background: var(--paper);
-  color: #171614;
+  color: var(--paper);
   font: 600 18px/1 var(--serif);
   text-decoration: none;
-  transition: background-color 0.2s, color 0.2s;
 }
 .cta:hover,
-.cta:focus-visible { background: #6b1f2a; color: var(--paper); }
-
-/* Along the bottom edge, right of the SCROLL cue: progress slider and the theme toggle. The slab covers them. */
-.controls {
-  position: absolute;
-  bottom: 12px;
-  left: calc(var(--rail) + 140px);
-  right: 64px;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  height: 40px;
-}
-.slider {
-  flex: 1;
-  height: 24px;
-  margin: 0;
-  background: none;
-  appearance: none;
-  cursor: pointer;
-  --track: var(--line);
-  --thumb: var(--ink);
-}
-.slider::-webkit-slider-runnable-track { height: 2px; background: var(--track); }
-.slider::-moz-range-track { height: 2px; background: var(--track); }
-.slider::-webkit-slider-thumb {
-  appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -6px;
-  border-radius: 50%;
-  background: var(--thumb);
-}
-.slider::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--thumb); }
-.toggle {
-  margin-left: auto;
-  padding: 8px 4px;
-  border: 0;
-  background: none;
-  color: var(--mut);
-  font: 600 16px/1 var(--serif);
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.14em;
-  cursor: pointer;
-}
+.cta:focus-visible { --glass-a: 32%; }
 
 /* Phones: one column, numeral on top with a paper band so text slides under it. */
 @media (max-width: 767px) {
@@ -328,6 +403,7 @@
   .numeral {
     position: relative;
     z-index: 1;
+    align-self: stretch;
     font-size: 30vw;
     padding-bottom: 8px;
     background: var(--bg);
@@ -339,13 +415,17 @@
     gap: 16px;
     margin-top: 8px;
   }
-  .colC { flex: 1; }
   .title { font-size: 28px; }
   .body { font-size: 18px; }
-  .body2 { font-size: 16px; margin-top: 16px; }
+  .body2 { font-size: 16px; margin-top: auto; }
+  .steps li, .chips li { font-size: 17px; }
+  .you { font-size: 36px; max-width: none; }
+  .story { grid-template-columns: 1fr; }
+  .story p { font-size: 17px; }
+  .tips ol { grid-template-columns: 1fr; gap: 12px; }
+  .tips li { font-size: 17px; padding: 14px 16px; }
   .slab { padding: 32px 24px; }
-  .slider { visibility: hidden; }
-  .controls { left: calc(var(--rail) + 110px); right: 44px; }
+
 }
 
 /* Reduced motion: no pin, no engine. Chapters, numerals and the slab sit in normal flow. */
@@ -353,7 +433,6 @@
   .root { height: auto; }
   .frame { position: static; height: auto; }
   .card { height: auto; }
-  .controls { position: static; justify-content: flex-end; padding: 0 24px; }
   .head { position: relative; left: auto; margin-left: var(--rail); height: auto; padding-bottom: 8px; }
   .chapter,
   .slab {
@@ -367,7 +446,6 @@
   .numeral,
   .cols { margin-top: 0; }
   .dots,
-  .cue,
-  .slider { display: none; }
+  .cue { display: none; }
   .meta { opacity: 1; }
 }
