@@ -13,7 +13,7 @@ async function open(path, { width = 1440, height = 900, reduced = false, b = bro
   const page = await ctx.newPage();
   const errors = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 300)));
-  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("pageerror", (e) => errors.push(String(e.stack ?? e).split("\n").slice(0, 6).join(" | ")));
   await page.goto(BASE + path, { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
   // Watch the stage: did it ever show, how far did it fade, did its canvas size change.
@@ -229,7 +229,7 @@ for (const [name, run] of Object.entries(CHECKS)) {
     console.log(`ok   ${name}`);
   } catch (e) {
     failed++;
-    console.log(`FAIL ${name}: ${e.message.split("\n")[0]}`);
+    console.log(`FAIL ${name}: ${e.message.slice(0, 900)}`);
   }
 }
 await browser.close();

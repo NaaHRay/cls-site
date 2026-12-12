@@ -13,6 +13,7 @@ export default function MarginPen({ draw }: { draw: "scroll" | "full" }) {
   useEffect(() => {
     const host = svg.current!.parentElement!;
     const p = path.current!;
+    const dot = head.current!; // held here: React clears refs before this effect's cleanup disconnects the observer
     let len = 1;
     let raf = 0;
 
@@ -34,9 +35,9 @@ export default function MarginPen({ draw }: { draw: "scroll" | "full" }) {
       }
       p.style.strokeDashoffset = String(len * (1 - k));
       const pt = p.getPointAtLength(len * k);
-      head.current!.setAttribute("cx", String(pt.x));
-      head.current!.setAttribute("cy", String(pt.y));
-      head.current!.style.opacity = draw === "scroll" && k > 0 && k < 1 ? "1" : "0";
+      dot.setAttribute("cx", String(pt.x));
+      dot.setAttribute("cy", String(pt.y));
+      dot.style.opacity = draw === "scroll" && k > 0 && k < 1 ? "1" : "0";
     };
     const onScroll = () => { raf ||= requestAnimationFrame(update); };
 
