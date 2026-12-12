@@ -166,6 +166,8 @@ const first = COLOURWAYS[issues[0].colourway];
 // Copy, fonts and starting colours (the first issue's, so the loading screen matches)
 once("theme-color", '<meta name="theme-color" content="#171a24">', `<meta name="theme-color" content="${first.room}">`);
 once("description", /content="Working Volumes is an original[^"]*"/, 'content="The Crescent Literary Society newsletter: every issue on one shelf."');
+// The site's page-change flythrough snapshots this frame's WebGL canvas: keep its pixels readable.
+once("readable canvas", '          alpha: true,\n          powerPreference: "high-performance"\n        });', '          alpha: true,\n          preserveDrawingBuffer: true,\n          powerPreference: "high-performance"\n        });');
 once("title", "<title>Working Volumes — Seven Tools for Making</title>", "<title>The CLS Newsletter — Crescent Literary Society</title>");
 once("google fonts", "family=Inter:wght@400;500;600&amp;display=swap", "family=Handlee&amp;family=Antic+Slab&amp;display=swap");
 once("--paper", "--paper: #171a24;", `--paper: ${first.room};`);
