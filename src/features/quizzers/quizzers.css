@@ -1,4 +1,4 @@
-/* Quizzer's Circuit tunnel. The retro accents are placeholders until the palette is chosen; they are
+/* Quizzers' Circuit tunnel. The retro accents are placeholders until the palette is chosen; they are
    scoped to .qz so the rest of the site stays on the design-system palette. */
 .qz {
   --qz-ground: #0b0a09;
