@@ -175,7 +175,7 @@ export default function StackedDiary() {
         }
       >
         <p className={body}>
-          Writers Guild, Quizzers Circuit, House of Debaters and Order of Improv. Each has its own page.
+          Writers' Guild, Quizzers' Circuit, House of Debaters and Order of Improv. Each has its own page.
         </p>
       </Beat>
 

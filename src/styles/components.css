@@ -129,10 +129,6 @@
   .btn:focus-visible {
     outline-offset: 4px;
   }
-  .btn:active {
-    background: var(--ground-deep);
-    color: var(--ink-on-feature);
-  }
   .btn[aria-disabled="true"],
   .btn:disabled {
     opacity: var(--disabled);
@@ -237,3 +233,14 @@
 }
 .site-dock .animated-top-dock__nav { position: relative; top: auto; left: auto; transform: none; pointer-events: auto; }
 .site-dock .animated-top-dock__link { width: auto; padding: 0 12px; }
+
+/* The sub-club buttons that drop out of the dock's Sub-clubs button: the dock's own capsule, under it. */
+.site-dock-fly.animated-top-dock__nav {
+  position: absolute; top: calc(50% + 24px); transform: translate(-50%, -6px);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.18s, transform 0.18s, visibility 0s 0.18s;
+}
+.site-dock-fly[data-open="true"] { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); transition-delay: 0s; }
+.site-dock-fly .animated-top-dock__link { width: auto; padding: 0 12px; text-decoration: none; }
+.site-dock-fly .animated-top-dock__link:hover,
+.site-dock-fly .animated-top-dock__link.is-here { background: rgba(255, 255, 255, 0.08); border-color: #3a3a3a; }

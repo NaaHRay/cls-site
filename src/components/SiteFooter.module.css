@@ -1,0 +1,87 @@
+/* The footer: the brand maroon with ivory type in both themes (raw tokens, which never change with the
+   theme), a half-round left end, and the page's name set large along the bottom. */
+.footer {
+  --f-bg: var(--maroon);
+  --f-ink: var(--ivory);
+  --f-dim: color-mix(in srgb, var(--ivory) 82%, var(--maroon));
+  position: relative;
+  overflow: hidden;
+  margin: 8px;
+  padding: 56px 40px 20px clamp(48px, 11%, 160px);
+  border-radius: 9999px 28px 28px 9999px;
+  background: var(--f-bg);
+  color: var(--f-ink);
+}
+
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.2fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.tagline {
+  margin: 0;
+  max-width: 14ch;
+  font: 700 28px/1.2 var(--font-handlee);
+}
+.fine {
+  margin: 14px 0 0;
+  max-width: 34ch;
+  font: 400 12px/1.5 var(--font-antic-slab);
+  color: var(--f-dim);
+}
+
+.col ul {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.head {
+  margin: 0;
+  font: 600 12px/1.2 var(--font-antic-slab);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.col a {
+  font: 400 14px/1.4 var(--font-antic-slab);
+  color: var(--f-ink);
+  text-decoration: none;
+}
+.col ul a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.col a:focus-visible { outline: 2px solid var(--f-ink); outline-offset: 4px; border-radius: 4px; }
+.stand { font: 400 14px/1.4 var(--font-antic-slab); color: var(--f-dim); }
+
+.follow { margin-top: 24px; }
+.icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-top: 10px;
+  border-radius: 50%;
+}
+
+.wordmark {
+  display: block;
+  width: min(62%, 760px);
+  margin: 28px 0 0 auto;
+  fill: var(--f-ink);
+  font-family: "Playfair Display", Georgia, serif;
+  font-weight: 700;
+}
+
+@media (max-width: 1099px) {
+  .top { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .about { grid-column: 1 / -1; }
+}
+
+@media (max-width: 767px) {
+  .footer { padding: 40px 20px 16px 32px; border-radius: 56px 20px 20px 56px; }
+  .top { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
+  .about { grid-column: 1 / -1; }
+  .tagline { font-size: 24px; }
+  .wordmark { width: 100%; margin-top: 32px; }
+}

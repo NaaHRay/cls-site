@@ -6,8 +6,10 @@ import Layout from "@/Layout";
 import Home from "@/pages/Home";
 import "@/styles/base.css";
 import { startSmoothScroll } from "@/lib/smooth";
+import { startGlassLight } from "@/lib/glass";
 
 startSmoothScroll();
+startGlassLight();
 
 const stub = (title?: string) => ({
   Component: async () => {
@@ -26,8 +28,10 @@ const router = createBrowserRouter([
       { path: "/sub-clubs/quizzers-circuit", lazy: { Component: async () => (await import("@/features/quizzers/PosterTunnel")).default } },
       { path: "/sub-clubs/quizzers-circuit/about", lazy: { Component: async () => (await import("@/features/quizzers/QuizzersAbout")).default } },
       { path: "/sub-clubs/writers-guild", lazy: { Component: async () => (await import("@/features/writers/WritersGuild")).default } },
+      { path: "/sub-clubs/house-of-debaters", lazy: { Component: async () => { const [{ default: ClubPage }, { debaters }] = await Promise.all([import("@/pages/ClubPage"), import("@/content/clubs")]); return () => <ClubPage club={debaters} />; } } },
+      { path: "/sub-clubs/order-of-improv", lazy: { Component: async () => { const [{ default: ClubPage }, { improv }] = await Promise.all([import("@/pages/ClubPage"), import("@/content/clubs")]); return () => <ClubPage club={improv} />; } } },
       { path: "/sub-clubs/:slug", lazy: stub() },
-      { path: "/join", lazy: stub("Join CLS") },
+      { path: "/join", lazy: { Component: async () => (await import("@/pages/Join")).default } },
       { path: "/editorial-board", lazy: { Component: async () => (await import("@/pages/EditorialBoard")).default } },
       // Dev-only component review page.
       ...(import.meta.env.DEV
