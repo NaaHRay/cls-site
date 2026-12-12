@@ -63,7 +63,7 @@ const geo = (page) =>
       scrollY,
       card,
       H,
-      HC: Math.round(H * 1.7),
+      HC: Math.round(q("chapter")[0].height),
       head: parseFloat(getComputedStyle(cardEl).getPropertyValue("--head")),
       chapters: q("chapter"),
       numerals: q("numeral"),
@@ -177,18 +177,12 @@ async function engineChecks(path) {
   assert.deepEqual(filters, [], "no blur while scrolling");
   await wait(page, 1200);
 
-  // Dots and slider.
+  // Dots.
   await page.locator("[aria-label='Go to chapter 3']").click();
   await wait(page, 1500);
   g = await geo(page);
   assert.equal(g.active, 2, "dot 3 goes to chapter 3");
-  await page.locator("[data-cs=slider]").evaluate((el) => {
-    el.value = "1000";
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await wait(page, 1500);
-  g = await geo(page);
-  assert.ok(Math.abs(g.slab.top - g.card.top) <= 2, "slider at the end shows the slab");
+  assert.equal(await page.locator("[data-cs=slider]").count(), 0, "no progress bar along the bottom");
 
   // Review Focus 3: Space on a focused dot presses the dot, it does not step a chapter.
   await to(page, g.start + 10);
@@ -208,17 +202,160 @@ async function engineChecks(path) {
   g = await geo(page);
   assert.equal(g.active, 1, "chapter 2 still active after resize");
 
-  // The toggle switches the section's tokens only, never the site theme.
-  const siteTheme = await page.evaluate(() => document.documentElement.dataset.theme);
-  await page.locator("[data-cs=section] button[aria-label^='Switch this section']").click();
-  assert.equal(await page.locator("[data-cs=section]").getAttribute("data-theme"), "dark", "section goes dark");
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), siteTheme, "site theme untouched");
+  assert.equal(await page.locator("[data-cs=section] button[aria-label^='Switch this section']").count(), 0, "no theme toggle in the section");
 
   // Review Focus 1: leave the page while pinned; nothing keeps running.
   await page.getByRole("link", { name: "Home" }).first().click();
   await wait(page, 1500);
   await wheel(page, 400, 2);
   assert.deepEqual(errors, [], `${path} engine: console errors`);
+  await ctx.close();
+}
+
+// What each club page says besides the scroll section, the spellings, and the always-visible meta lines.
+async function contentChecks(path, club) {
+  const { ctx, page, errors } = await open(path);
+  const body = await page.locator("body").innerText();
+  // The Writers' Guild page has no info block: the book intro runs straight into the scroll section.
+  const infoPart = [["identity", club.page.identity], ["areasHeading", club.page.areasHeading], ["first area", club.page.areas[0].area], ["skills", club.page.skills.slice(0, 40)], ["purpose", club.page.purpose]];
+  for (const [k, v] of infoPart) assert.equal(body.includes(v), club !== writers && club !== improv, `${path}: info block ${k} ${club === writers || club === improv ? "removed" : "shown"}`);
+  if (club.page.subtitle && club.slug !== "order-of-improv") assert.ok(body.includes(club.page.subtitle), `${path}: subtitle`);
+  assert.ok(!/Writers Guild|Quizzers Circuit|Quizzer's/.test(body), `${path}: apostrophe spellings`);
+  // Each chapter fills its screen: steps, a "so far" list and the "You get" line, all showing without hovering.
+  const ch0 = page.locator("[data-cs=chapter]").first();
+  const t0 = await ch0.innerText();
+  for (const t of [...club.chapters[0].steps, ...club.chapters[0].seen.items, club.chapters[0].youGet, club.chapters[0].format]) assert.ok(t0.includes(t), `${path}: chapter 1 shows "${t}"`);
+  for (const t of [...club.chapters[0].story, ...club.chapters[0].tips]) assert.ok(t0.includes(t.slice(0, 40)), `${path}: chapter 1 shows its full description`);
+  // The chapter's content fills its box: the sections add up to most of its height, and the type is large.
+  const fill = await ch0.evaluate((el) => {
+    const cols = el.querySelector("[data-cs=cols]");
+    const box = cols.getBoundingClientRect();
+    const spans = [...cols.children].map((k) => k.getBoundingClientRect()).map((r) => [r.top - box.top, r.bottom - box.top]).sort((a, b) => a[0] - b[0]);
+    let reach = 0, gap = 0;
+    for (const [t, b] of spans) { gap = Math.max(gap, t - reach); reach = Math.max(reach, b); }
+    return { gap, tail: box.height - reach, box: box.height, body: parseFloat(getComputedStyle(el.querySelector("[data-cs=body]")).fontSize) };
+  });
+  assert.ok(fill.gap <= fill.box * 0.15 && fill.tail <= fill.box * 0.15, `${path}: no big empty stretch in the chapter (gap ${Math.round(fill.gap)}, tail ${Math.round(fill.tail)} of ${Math.round(fill.box)})`);
+  assert.ok(fill.body >= 26, `${path}: main paragraph ${fill.body}px is big`);
+  assert.deepEqual(errors, [], `${path}: console errors`);
+  await ctx.close();
+}
+
+async function joinCheck() {
+  const { ctx, page, errors } = await open("/join", {}).catch(async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.goto(BASE + "/join", { waitUntil: "networkidle" });
+    return { ctx, page, errors };
+  });
+  const body = await page.locator("body").innerText();
+  for (const t of ["Find your place", "[join form link or email]", "[recruitment dates]", "[email address]", "@crescentlitsociety"]) assert.ok(body.includes(t), `/join shows ${t}`);
+  assert.deepEqual(errors, [], "/join: console errors");
+  await ctx.close();
+}
+
+// The Writers' hero: the pencil-title wall on one canvas, with no cards on it, and no console errors.
+// The Improv hero: one canvas, no dev controls, holds then dives into the ink colour, no trapped scroll.
+async function improvHero() {
+  const px = (page) => page.locator("canvas[role=img]").evaluate((c) => { const d = c.getContext("2d").getImageData(c.width / 2, c.height / 2, 1, 1).data; return [d[0], d[1], d[2]]; });
+  const { ctx, page, errors } = await open("/sub-clubs/order-of-improv");
+  const cv = page.locator("canvas[role=img]");
+  assert.equal(await cv.count(), 1, "one hero canvas");
+  assert.match(await cv.getAttribute("aria-label"), /O R D E R O F I M P R O V/);
+  assert.equal((await page.locator("h1").allInnerTexts()).join("|"), "Order of Improv", "one h1");
+  assert.equal(await page.getByRole("button", { name: "Replay" }).count(), 0, "no dev controls");
+  await page.waitForFunction(() => window.__improv);
+  await page.evaluate(() => window.__improv.setT(0.8));
+  await page.waitForTimeout(300);
+  await cv.hover();
+  const y0 = await page.evaluate(() => scrollY);
+  await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(700);
+  assert.equal(await page.evaluate(() => scrollY), y0, "wheel drives the exit, not the page");
+  await page.evaluate(() => window.__improv.setT(1));
+  await page.waitForTimeout(200);
+  assert.deepEqual(await px(page), [20, 17, 16], "the dive ends in the ink colour #141110");
+  await page.mouse.wheel(0, 600);
+  await page.waitForTimeout(900);
+  assert.ok((await page.evaluate(() => scrollY)) > y0, "after the exit the page scrolls on");
+  for (const w of [375, 768, 1440]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `no overflow at ${w}`);
+  }
+  assert.deepEqual(errors, [], "console errors");
+  await ctx.close();
+  const r = await open("/sub-clubs/order-of-improv", { reduced: true });
+  const lit = await r.page.locator("canvas[role=img]").evaluate((c) => { const t = document.createElement("canvas"); t.width = 64; t.height = 40; t.getContext("2d").drawImage(c, 0, 0, 64, 40); const d = t.getContext("2d").getImageData(0, 0, 64, 40).data; const s = new Set(); for (let i = 0; i < d.length; i += 4) s.add(`${d[i] >> 5}-${d[i + 1] >> 5}-${d[i + 2] >> 5}`); return s.size; });
+  assert.ok(lit > 10, `reduced motion draws one lit still frame (${lit})`);
+  await r.ctx.close();
+  const d = await open("/sub-clubs/house-of-debaters");
+  assert.equal(await d.page.locator("canvas[role=img]").count(), 0, "Debaters keeps its text hero");
+  await d.ctx.close();
+}
+
+async function writersHero() {
+  const { ctx, page, errors } = await open("/sub-clubs/writers-guild");
+  const hero = page.locator("section[aria-label=\"Writers' Guild\"]");
+  assert.equal(await hero.count(), 1, "one hero section");
+  assert.equal(await hero.locator("canvas").count(), 1, "the wall is one canvas");
+  assert.equal((await hero.locator("h1").innerText()).trim(), "Writers' Guild", "h1 names the Guild");
+  assert.equal(await hero.locator("[data-pin-note]").count(), 0, "no separate DOM notes");
+  await page.waitForTimeout(800);
+  await page.evaluate(() => window.__pb && window.__pb(240)); // dev: jump to the last frame
+  await page.waitForTimeout(500);
+  // The finished frame is drawn (not blank).
+  const colours = await hero.locator("canvas").evaluate((c) => {
+    const t = document.createElement("canvas");
+    t.width = 64; t.height = 40;
+    t.getContext("2d").drawImage(c, 0, 0, 64, 40);
+    const d = t.getContext("2d").getImageData(0, 0, 64, 40).data;
+    const seen = new Set();
+    for (let i = 0; i < d.length; i += 4) seen.add(`${d[i] >> 5}-${d[i + 1] >> 5}-${d[i + 2] >> 5}`);
+    return seen.size;
+  });
+  assert.ok(colours > 12, `the finished frame is not blank (${colours} colour buckets)`);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  assert.ok(overflow <= 0, `no horizontal overflow (${overflow})`);
+  assert.deepEqual(errors, [], "console errors");
+  await ctx.close();
+}
+
+// The footer: Home and every club page get one, with the page's own name as its wordmark; the full-screen
+// tunnel has none.
+async function footerChecks() {
+  const cases = [["/", "Crescent Literary Society"], ...PAGES.map(([path, club]) => [path, club.name])];
+  for (const [path, name] of cases) {
+    for (const width of [375, 1440]) {
+      const { ctx, page, errors } = await open(path === "/" ? "/" : path, { width }).catch(async () => {
+        const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on("pageerror", (e) => errors.push(String(e)));
+        await page.goto(BASE + path, { waitUntil: "networkidle" });
+        return { ctx, page, errors };
+      });
+      const f = page.locator("footer[data-sf]");
+      assert.equal(await f.count(), 1, `${path}: one footer`);
+      assert.equal(await f.getAttribute("data-sf"), name, `${path}: wordmark names the page`);
+      const text = await f.innerText();
+      for (const t of ["With Inclusion comes Strength.", "Home", "Sub-clubs", "Editorial Board", "Join the society", "[email address]"]) assert.ok(text.includes(t), `${path}: footer shows ${t}`);
+      for (const n of ["Writers' Guild", "Quizzers' Circuit", "House of Debaters", "Order of Improv"]) assert.equal(await f.locator(`a:has-text("${n}")`).count(), 1, `${path}: footer links ${n}`);
+      assert.equal(await f.locator('a[href="https://www.instagram.com/crescentlitsociety/"]').count() >= 1, true, `${path}: Instagram link`);
+      await f.scrollIntoViewIfNeeded();
+      const box = await f.boundingBox();
+      assert.ok(box.width <= width && box.height > 150, `${path} @${width}: footer fits (${box.width}x${box.height})`);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(overflow <= 0, `${path} @${width}: horizontal overflow ${overflow}px`);
+      assert.deepEqual(errors, [], `${path} @${width}: console errors`);
+      await ctx.close();
+    }
+  }
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(BASE + "/sub-clubs/quizzers-circuit", { waitUntil: "networkidle" });
+  assert.equal(await page.locator("footer[data-sf]").count(), 0, "no footer on the full-screen tunnel");
   await ctx.close();
 }
 
@@ -243,14 +380,22 @@ async function tunnelCheck() {
 
 const only = process.env.ONLY; // "engine" to skip the static pass while iterating
 try {
+  await improvHero();
+  if (only === "improv") throw "improv only";
+  await writersHero();
+  if (only === "hero") throw "hero only";
+  await footerChecks();
+  if (only === "footer") throw "footer only";
   await tunnelCheck();
+  await joinCheck();
+  for (const [path, club] of PAGES) await contentChecks(path, club);
   if (only === "tunnel") throw "tunnel only";
   if (only !== "engine") for (const [path, club] of PAGES) await staticChecks(path, club);
-  for (const [path] of PAGES) await engineChecks(path);
+  for (const [path] of PAGES) if (!process.env.PAGE || path.includes(process.env.PAGE)) await engineChecks(path);
   console.log("e2e ok");
 } catch (e) {
-  if (e !== "tunnel only") throw e;
-  console.log("tunnel ok");
+  if (e !== "tunnel only" && e !== "footer only" && e !== "hero only" && e !== "improv only") throw e;
+  console.log(e === "footer only" ? "footer ok" : e === "improv only" ? "improv ok" : e === "hero only" ? "hero ok" : "tunnel ok");
 } finally {
   await browser.close();
 }

@@ -6,6 +6,10 @@ import * as E from "./engine.ts";
 const L = E.layout(1000);
 assert.deepEqual([L.HC, L.tops, L.MAX, L.stops], [1700, [0, 1700, 3400], 5100, [0, 1700, 3400, 5100]]);
 assert.equal(E.layout(707).HC, 1202); // round(707 * 1.7)
+// Content taller than 1.7 cards stretches the chapter to fit it; shorter content keeps the 1.7 floor.
+assert.equal(E.layout(1000, 3, 2500).HC, 2500);
+assert.equal(E.layout(1000, 3, 2500).MAX, 7500);
+assert.equal(E.layout(1000, 3, 900).HC, 1700);
 
 // Four chapters (the Writers' Guild): the slab moves out to 4 HC.
 const L4 = E.layout(1000, 4);

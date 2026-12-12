@@ -1,5 +1,5 @@
 // The "Inside the club" scroll maths, in virtual pixels inside the pinned card. No DOM here, so
-// club-scroll.check.mjs can run it under node. H is the card height; every chapter is 1.7 cards
+// club-scroll.check.mjs can run it under node. H is the card height; every chapter is at least 1.7 cards
 // tall and the slab sits after the last (the third, or the fourth for the Writers' Guild).
 export type Layout = {
   H: number;
@@ -12,8 +12,9 @@ export type Layout = {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-export function layout(H: number, n = 3): Layout {
-  const HC = Math.round(H * 1.7);
+/** `content` is the tallest chapter's natural height: a chapter is never shorter than it, nor than 1.7 cards. */
+export function layout(H: number, n = 3, content = 0): Layout {
+  const HC = Math.max(Math.round(H * 1.7), Math.ceil(content));
   const tops = Array.from({ length: n }, (_, i) => i * HC);
   const MAX = n * HC;
   return { H, HC, tops, MAX, stops: [...tops, MAX] };

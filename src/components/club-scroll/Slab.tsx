@@ -7,7 +7,7 @@ export default function Slab({ heading, cta, href }: Club["slab"]) {
   return (
     <div data-cs="slab" className={s.slab}>
       <h3 className={s.slabHeading}>{heading}</h3>
-      <Link to={href} className={s.cta}>{cta}</Link>
+      <Link to={href} className={`${s.cta} glass glass-light`}>{cta}</Link>
     </div>
   );
 }

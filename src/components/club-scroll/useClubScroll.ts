@@ -32,7 +32,6 @@ export function useClubScroll(root: RefObject<HTMLElement | null>, onActive: (i:
     const [card] = all("card");
     const [slab] = all("slab");
     const [cue] = all("cue");
-    const slider = all("slider")[0] as HTMLInputElement;
     const chapters = all("chapter");
     const numerals = all("numeral");
     const fades = chapters.map((ch) => [...ch.querySelectorAll<HTMLElement>("[data-fade]")]); // cadence, body2
@@ -44,7 +43,6 @@ export function useClubScroll(root: RefObject<HTMLElement | null>, onActive: (i:
     let lastMove = 0;
     let active = -1;
     let touching = false;
-    let dragging = false;
     let ticking = false;
     let dead = false;
 
@@ -67,7 +65,6 @@ export function useClubScroll(root: RefObject<HTMLElement | null>, onActive: (i:
         for (const f of fades[i]) f.style.opacity = o;
       });
       slab.style.transform = `translate3d(0,${L.MAX - cur}px,0)`;
-      if (!dragging) slider.value = String(Math.round((cur / L.MAX) * 1000));
       const a = activeIndex(cur, L);
       if (a !== active) {
         active = a;
@@ -89,7 +86,7 @@ export function useClubScroll(root: RefObject<HTMLElement | null>, onActive: (i:
       if (Math.abs(tgt - cur) < 0.05) cur = tgt;
       render();
       // Snap judges the scroll position itself (tgt): cur still trails it for a moment after the scroll stops.
-      if (touching || dragging || performance.now() - lastMove < SNAP_IDLE_MS) return;
+      if (touching || performance.now() - lastMove < SNAP_IDLE_MS) return;
       const t = snapTarget(tgt, L);
       if (t !== null) scrollTo(t, 0.6);
     };
@@ -105,7 +102,9 @@ export function useClubScroll(root: RefObject<HTMLElement | null>, onActive: (i:
 
     const measure = () => {
       if (dead) return;
-      L = layout(card.clientHeight, chapters.length);
+      chapters.forEach((ch) => (ch.style.height = "auto")); // natural height first, so long text is never clipped
+      const need = Math.max(...chapters.map((ch) => ch.offsetHeight)) + 48;
+      L = layout(card.clientHeight, chapters.length, need);
       numTop = parseFloat(getComputedStyle(card).getPropertyValue("--head")) || 0;
       numH = numerals[0].offsetHeight;
       chapters.forEach((ch) => (ch.style.height = `${L.HC}px`));
@@ -141,12 +140,6 @@ export function useClubScroll(root: RefObject<HTMLElement | null>, onActive: (i:
       e.preventDefault();
       scrollTo(t, 0.6);
     };
-    const onSlide = () => scrollTo((Number(slider.value) / 1000) * L.MAX, 0);
-    const onDragStart = () => (dragging = true);
-    const onDragEnd = () => {
-      dragging = false;
-      lastMove = performance.now();
-    };
     const onTouchStart = () => (touching = true);
     const onTouchEnd = () => {
       touching = false;
@@ -154,9 +147,6 @@ export function useClubScroll(root: RefObject<HTMLElement | null>, onActive: (i:
     };
 
     addEventListener("keydown", onKey);
-    slider.addEventListener("input", onSlide);
-    slider.addEventListener("pointerdown", onDragStart);
-    addEventListener("pointerup", onDragEnd);
     section.addEventListener("touchstart", onTouchStart, { passive: true });
     section.addEventListener("touchend", onTouchEnd, { passive: true });
     section.addEventListener("touchcancel", onTouchEnd, { passive: true });
@@ -169,9 +159,6 @@ export function useClubScroll(root: RefObject<HTMLElement | null>, onActive: (i:
       setTicking(false);
       ro.disconnect();
       removeEventListener("keydown", onKey);
-      slider.removeEventListener("input", onSlide);
-      slider.removeEventListener("pointerdown", onDragStart);
-      removeEventListener("pointerup", onDragEnd);
       section.removeEventListener("touchstart", onTouchStart);
       section.removeEventListener("touchend", onTouchEnd);
       section.removeEventListener("touchcancel", onTouchEnd);
