@@ -337,9 +337,10 @@
   opacity: 0;
   transform: translateX(6px);
   transition: opacity 0.25s, transform 0.25s;
+  transition-delay: 1.2s; /* stays after the pointer leaves; the fade-in below is instant */
   pointer-events: none;
 }
-.dot[data-hot] .dotLabel { opacity: 1; transform: none; }
+.dot[data-hot] .dotLabel { opacity: 1; transform: none; transition-delay: 0s; }
 .dot:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
 
 .cue {
