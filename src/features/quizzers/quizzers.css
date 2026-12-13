@@ -79,6 +79,15 @@
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
+/* The promo intro, on a full-screen IntroCurtain. The canvas fills it; QuizzersPromo fits the 960x540 stage
+   whole inside and runs each scene's background out to the edges, so nothing is cropped at any size. */
+.qz-promo { background: #121110; }
+.qz-promo canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .qz-about-title {
   margin: 0;
   font-family: var(--font-handlee);
