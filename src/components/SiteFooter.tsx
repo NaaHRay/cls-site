@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { CLUB_PAGES } from "@/content/clubs";
-import { lenis } from "@/lib/smooth";
+import LanyardPass from "./LanyardPass";
 import s from "./SiteFooter.module.css";
 
 const INSTAGRAM = "https://www.instagram.com/crescentlitsociety/";
@@ -99,28 +99,16 @@ function Wordmark({ lines }: { lines: string[] }) {
   );
 }
 
-function InstagramIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
-      <circle cx="12" cy="12" r="4" />
-      <circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-const toTop = () => (lenis ? lenis.scrollTo(0) : window.scrollTo({ top: 0, behavior: "smooth" }));
-
 // The foot of Home and of each club page: an ivory "join" band, then the maroon panel with the page's own
-// name as an elastic wordmark, the page links and the fine print.
+// name as an elastic wordmark.
 export default function SiteFooter() {
   const { pathname } = useLocation();
   const here = nameFor(pathname);
   if (!here) return null;
   return (
     <footer data-sf={here.name} aria-label={`${here.name}: site footer`} className={s.footer}>
-      <div className={s.band}>
-        <div>
+      <div className={s.band} data-home={pathname === "/" || undefined}>
+        <div className={s.bandText}>
           <p className={s.big}>Join the society.</p>
           <p className={s.sub}>With Inclusion comes Strength.</p>
         </div>
@@ -129,27 +117,11 @@ export default function SiteFooter() {
           <a href={INSTAGRAM} target="_blank" rel="noopener noreferrer" className={s.handle}>@crescentlitsociety</a>
           <span className={s.bracket}>[ Open to every department ]</span>
         </div>
+        {pathname === "/" && <div className={s.pass}><LanyardPass /></div>}
       </div>
 
       <div className={s.panel}>
         <Wordmark lines={here.lines} />
-        <div className={s.navRow}>
-          <nav aria-label="Footer">
-            <ul className={s.links}>
-              <li><Link to="/">Home</Link></li>
-              {CLUB_PAGES.map((c) => (
-                <li key={c.slug}><Link to={`/sub-clubs/${c.slug}`}>{c.name}</Link></li>
-              ))}
-              <li><Link to="/editorial-board">Editorial Board</Link></li>
-            </ul>
-          </nav>
-          <button type="button" onClick={toTop} className={s.top}>Back to top <span aria-hidden="true">↑</span></button>
-        </div>
-        <div className={s.fine}>
-          <span>&copy; 2026 {SOCIETY}</span>
-          <a href={INSTAGRAM} target="_blank" rel="noopener noreferrer" className={s.icon} aria-label="Instagram @crescentlitsociety"><InstagramIcon /></a>
-          <span>B.S. Abdur Rahman Crescent Institute, Vandalur, Chennai</span>
-        </div>
       </div>
     </footer>
   );
