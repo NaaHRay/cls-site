@@ -6,6 +6,7 @@
   --f-ink: var(--ink-black);
   --f-dim: color-mix(in srgb, var(--ivory) 72%, var(--maroon));
   --f-pad: clamp(20px, 6vw, 88px);
+  position: relative;
   overflow: hidden;
   font-family: var(--font-antic-slab);
 }
@@ -58,6 +59,20 @@
   text-transform: uppercase;
 }
 
+/* Home: the contact pass hangs from the footer's top edge over its right side, above the band and the
+   panel (beside the wordmark's short first line), taking no room of its own. On phones it hangs in the band. */
+.pass {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: var(--f-pad);
+  width: min(36%, 400px);
+}
+.band[data-home] .bracket { display: none; } /* the pass hangs where it sat */
+@media (max-width: 760px) {
+  .pass { position: static; width: auto; margin: 0 0 -32px; }
+}
+
 /* The panel */
 .panel {
   padding: 36px var(--f-pad) 22px;
@@ -73,7 +88,7 @@
   font-family: Anton, Impact, "Arial Narrow Bold", sans-serif;
   font-size: 100px; /* replaced by the fitted size */
   line-height: 0.86;
-  /* room below for the stretch, so stretched letters never reach the next line or the links */
+  /* room below for the stretch, so stretched letters never reach the next line or the footer's edge */
   margin-bottom: 0.5em;
 }
 .letter {
@@ -82,66 +97,6 @@
   will-change: transform;
 }
 
-.navRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px 32px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid color-mix(in srgb, var(--ivory) 28%, transparent);
-}
-.links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 26px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.links a,
-.top {
-  color: var(--f-ivory);
-  font: 400 clamp(16px, 1.5vw, 20px)/1.2 Anton, Impact, sans-serif;
-  text-transform: uppercase;
-  text-decoration: none;
-}
-.links a:hover { text-decoration: underline; text-underline-offset: 5px; }
-.top {
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-.top span { display: inline-block; transition: transform 0.2s; }
-.top:hover span { transform: translateY(-3px); }
-.links a:focus-visible,
-.top:focus-visible,
-.icon:focus-visible,
-.handle:focus-visible,
-.button:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
-
-.fine {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 12px;
-  padding-top: 16px;
-  font-size: 12px;
-  color: var(--f-dim);
-}
-.fine > :last-child { text-align: right; }
-.icon {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  color: var(--f-ivory);
-}
-
 @media (max-width: 640px) {
   .bracket { margin-left: 0; }
-  .fine { grid-template-columns: 1fr; justify-items: start; }
-  .fine > :last-child { text-align: left; }
 }

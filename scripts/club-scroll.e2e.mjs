@@ -334,8 +334,8 @@ async function footerChecks() {
     assert.equal(await f.count(), 1, `${path}: one footer`);
     assert.equal(await f.getAttribute("data-sf"), name, `${path}: wordmark names the page`);
     const text = await f.innerText();
-    for (const t of ["With Inclusion comes Strength.", "JOIN THE SOCIETY", "BACK TO TOP", "Crescent Literary Society"]) assert.ok(text.includes(t), `${path}: footer shows ${t}`);
-    for (const n of ["Writers' Guild", "Quizzers' Circuit", "House of Debaters", "Order of Improv"]) assert.equal(await f.locator(`a:has-text("${n}")`).count(), 1, `${path}: footer links ${n}`);
+    for (const t of ["With Inclusion comes Strength.", "JOIN THE SOCIETY"]) assert.ok(text.includes(t), `${path}: footer shows ${t}`);
+    assert.equal(await f.locator("nav").count(), 0, `${path}: no link row or fine print`);
   }
   await page.goto(BASE + "/sub-clubs/order-of-improv", { waitUntil: "networkidle" });
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
