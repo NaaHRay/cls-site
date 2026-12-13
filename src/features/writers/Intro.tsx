@@ -1,7 +1,9 @@
 // The first screen of /sub-clubs/writers-guild: the pencil title on the wall (pinboard.ts), played
-// once on load at 24 fps, then held. Scrolling on starts the book flight below. Reduced motion: the
-// finished frame, no playback.
+// once on load at 24 fps, then held, on a full-screen IntroCurtain: no scrolling until it has played, then
+// a scroll down slides it away onto the book flight, and scrolling up from the top brings it back.
+// Reduced motion: the finished frame, no playback.
 import { useEffect, useRef, useState } from "react";
+import IntroCurtain from "@/components/IntroCurtain";
 import { holdDuringFlight } from "@/components/fly/hold";
 import { createPinboard, FPS, FRAMES } from "./pinboard";
 
@@ -71,12 +73,14 @@ export default function Intro() {
   }, []);
 
   return (
-    <section aria-label="Writers' Guild" className="relative h-svh min-h-[560px] overflow-hidden bg-[#26231c]">
+    <IntroCurtain done={done}>
+    <section aria-label="Writers' Guild" className="relative h-full overflow-hidden bg-[#26231c]">
       <h1 className="sr-only">Writers' Guild</h1>
       <canvas ref={ref} aria-hidden="true" className="absolute inset-0 h-full w-full" />
-      <p className={`t-caption pointer-events-none absolute bottom-12 left-1/2 -translate-x-1/2 text-ink-black/60 transition-opacity duration-700 max-md:bottom-10 ${done ? "opacity-100" : "opacity-0"}`}>
+      <p className={`t-caption pointer-events-none absolute bottom-[48px] left-1/2 -translate-x-1/2 text-ink-black/60 transition-opacity duration-700 max-md:bottom-10 ${done ? "opacity-100" : "opacity-0"}`}>
         Scroll to fly through
       </p>
     </section>
+    </IntroCurtain>
   );
 }
