@@ -3,7 +3,7 @@ import s from "./club-scroll.module.css";
 
 // The chapter menu on the card's right edge: a column of short lines. The one under the pointer stretches, its
 // neighbours stretch a little, and its chapter title fades in beside it. The active chapter rests in burgundy.
-const REST = 12, NEAR = 18, HOT = 24, HERE = 22; // line widths in px
+const REST = 12, NEAR = 30, HOT = 48, HERE = 22; // line widths in px
 
 export default function Dots({ titles, active, onGo }: { titles: string[]; active: number; onGo: (i: number) => void }) {
   const [hover, setHover] = useState<number | null>(null);
