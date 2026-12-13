@@ -5,6 +5,9 @@ backend:
   name: github
   repo: NaaHRay/cls-site
   branch: main
+  # GitHub sign-in is handled by api/auth.js. Change base_url if the site moves to another address.
+  base_url: https://crescent-literary-society.vercel.app
+  auth_endpoint: api/auth
   commit_messages:
     create: "{{collection}}: add {{slug}}"
     update: "{{collection}}: update {{slug}}"
