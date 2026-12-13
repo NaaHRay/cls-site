@@ -1,0 +1,4 @@
+/* The House of Debaters promo intro, on a full-screen IntroCurtain. The canvas fills the screen; the
+   960x540 stage inside it is fitted whole and centred, so nothing is cropped at any size. */
+.db-promo { background: #121110; }
+.db-promo canvas { display: block; width: 100%; height: 100%; }
