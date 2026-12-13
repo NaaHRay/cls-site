@@ -1,49 +1,102 @@
+import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { CLUB_PAGES } from "@/content/clubs";
-import { PH } from "@/content/placeholders";
-import { NAV_LINKS } from "@/components/nav/links";
+import { lenis } from "@/lib/smooth";
 import s from "./SiteFooter.module.css";
 
 const INSTAGRAM = "https://www.instagram.com/crescentlitsociety/";
 const SOCIETY = "Crescent Literary Society";
 
-// Widths of each wordmark line in Playfair Display 700 at 100px, measured in the browser. They set the
-// font size so every wordmark fills the same width; textLength keeps that width if the font falls back.
-const WIDTH: Record<string, number> = {
-  Crescent: 408,
-  "Literary Society": 731,
-  "Writers' Guild": 647,
-  "Quizzers' Circuit": 777,
-  "House of Debaters": 846,
-  "Order of Improv": 759,
-};
-
-// The giant name along the foot of the footer, as SVG so it scales with the footer's width.
-function Wordmark({ lines }: { lines: string[] }) {
-  const w = (l: string) => WIDTH[l] ?? l.length * 55;
-  const fs = 1000 / Math.max(...lines.map(w)) * 100; // font size (in viewBox units) that fits the widest line
-  const lh = fs * 0.98;
-  const height = lh * lines.length + fs * 0.28;
-  return (
-    <svg className={s.wordmark} viewBox={`0 0 1000 ${height.toFixed(1)}`} aria-hidden="true" focusable="false">
-      {lines.map((l, i) => (
-        <text key={l} x={1000} y={fs * 0.8 + i * lh} textAnchor="end" fontSize={fs} textLength={(w(l) * fs) / 100} lengthAdjust="spacingAndGlyphs">
-          {l}
-        </text>
-      ))}
-    </svg>
-  );
-}
-
-// Which name the footer carries on this page, or null where there is no footer (the full-screen tunnel and
-// pages that don't have one yet).
+// Which name the footer's wordmark spells on this page, or null where there is no footer (the full-screen
+// tunnel, and the full-screen Editorial Board and Join pages).
 function nameFor(pathname: string): { name: string; lines: string[] } | null {
   if (pathname === "/") return { name: SOCIETY, lines: ["Crescent", "Literary Society"] };
-  const slug = pathname.match(/^\/sub-clubs\/([^/]+)\/(.+)$/)?.[1] ?? (pathname.match(/^\/sub-clubs\/([^/]+)$/)?.[1] ?? "");
+  const slug = pathname.match(/^\/sub-clubs\/([^/]+)/)?.[1] ?? "";
   const club = CLUB_PAGES.find((c) => c.slug === slug);
-  // The Quizzers' main page is a fixed full-screen tunnel with nothing below it.
   if (!club || pathname === "/sub-clubs/quizzers-circuit") return null;
   return { name: club.name, lines: [club.name] };
+}
+
+// The elastic wordmark: every line spans the footer's width; the letter under the pointer (along x) stretches
+// down, its neighbours less, each on its own spring so it overshoots and settles. Rows far from the pointer
+// (in y) stay still. Off for reduced motion.
+const PEAK = 0.45, SPREAD = 0.75; // stretch at the pointer; falloff width in ems
+const K = 170, DAMP = 11; // spring stiffness and damping (under-damped: a little overshoot)
+
+function Wordmark({ lines }: { lines: string[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const root = ref.current!;
+    const rows = [...root.querySelectorAll<HTMLElement>("[data-row]")];
+    const els = [...root.querySelectorAll<HTMLElement>("[data-l]")];
+    const st = els.map((el) => ({ el, row: rows.indexOf(el.parentElement!), cx: 0, s: 1, v: 0, goal: 1 }));
+    let em = 100, rowCy: number[] = [], px = 0, py = 0, on = false, raf = 0, last = 0;
+
+    // One font size for every line, the one that makes the longest line fill the width.
+    const fit = () => {
+      rows.forEach((r) => (r.style.fontSize = "100px"));
+      const widest = Math.max(...rows.map((r) => r.offsetWidth)); // rows are max-content wide
+      em = Math.floor((root.clientWidth / widest) * 1000) / 10;
+      rows.forEach((r) => (r.style.fontSize = em + "px"));
+      st.forEach((l) => (l.cx = l.el.offsetLeft + l.el.offsetWidth / 2));
+      rowCy = rows.map((r) => r.offsetTop + r.offsetHeight / 2);
+    };
+
+    const goals = () => {
+      for (const l of st) {
+        const dx = (px - l.cx) / (SPREAD * em), dy = (py - rowCy[l.row]) / (1.1 * em);
+        l.goal = on ? 1 + PEAK * Math.exp(-dx * dx - dy * dy * 0.5) : 1;
+      }
+    };
+    const tick = (t: number) => {
+      const dt = Math.min((t - last) / 1000, 1 / 30);
+      last = t;
+      let moving = false;
+      for (const l of st) {
+        l.v += (K * (l.goal - l.s) - DAMP * l.v) * dt;
+        l.s += l.v * dt;
+        if (Math.abs(l.goal - l.s) > 1e-3 || Math.abs(l.v) > 1e-3) moving = true;
+        else (l.s = l.goal), (l.v = 0);
+        l.el.style.transform = l.s === 1 ? "" : `scaleY(${l.s.toFixed(4)})`;
+      }
+      raf = moving ? requestAnimationFrame(tick) : 0;
+    };
+    const kick = () => { goals(); if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+    const footer = root.closest("footer")!;
+    const onMove = (e: PointerEvent) => { const r = root.getBoundingClientRect(); px = e.clientX - r.left; py = e.clientY - r.top; on = true; kick(); };
+    const onLeave = () => { on = false; kick(); };
+
+    let ro: ResizeObserver | undefined;
+    let alive = true;
+    const motionOk = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.fonts.load(`100px Anton`).catch(() => {}).finally(() => {
+      if (!alive) return;
+      fit();
+      ro = new ResizeObserver(fit);
+      ro.observe(root);
+      if (motionOk) { footer.addEventListener("pointermove", onMove); footer.addEventListener("pointerleave", onLeave); }
+    });
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      footer.removeEventListener("pointermove", onMove);
+      footer.removeEventListener("pointerleave", onLeave);
+    };
+  }, [lines]);
+
+  return (
+    <div ref={ref} className={s.wordmark} aria-hidden="true">
+      {lines.map((line) => (
+        <div key={line} data-row className={s.row}>
+          {[...line.toUpperCase()].map((ch, i) => (
+            <span key={i} data-l className={s.letter}>{ch === " " ? "\u00a0" : ch}</span>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function InstagramIcon() {
@@ -56,55 +109,48 @@ function InstagramIcon() {
   );
 }
 
-// The foot of Home and of each club page: society line, links, contact, and the page's own name large.
+const toTop = () => (lenis ? lenis.scrollTo(0) : window.scrollTo({ top: 0, behavior: "smooth" }));
+
+// The foot of Home and of each club page: an ivory "join" band, then the maroon panel with the page's own
+// name as an elastic wordmark, the page links and the fine print.
 export default function SiteFooter() {
   const { pathname } = useLocation();
   const here = nameFor(pathname);
   if (!here) return null;
   return (
     <footer data-sf={here.name} aria-label={`${here.name}: site footer`} className={s.footer}>
-      <div className={s.top}>
-        <div className={s.about}>
-          <p className={s.tagline}>With Inclusion comes Strength.</p>
-          <p className={s.fine}>
-            &copy; 2026 {SOCIETY}. B.S. Abdur Rahman Crescent Institute of Science and Technology, Vandalur, Chennai.
-          </p>
+      <div className={s.band}>
+        <div>
+          <p className={s.big}>Join the society.</p>
+          <p className={s.sub}>With Inclusion comes Strength.</p>
         </div>
-        <nav aria-label="Footer: pages" className={s.col}>
-          <h2 className={s.head}>Navigation</h2>
-          <ul>
-            {NAV_LINKS.map((l) => (
-              <li key={l.to}>
-                <Link to={l.to}>{l.label}</Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <nav aria-label="Footer: sub-clubs" className={s.col}>
-          <h2 className={s.head}>Sub-clubs</h2>
-          <ul>
-            {CLUB_PAGES.map((c) => (
-              <li key={c.slug}>
-                <Link to={`/sub-clubs/${c.slug}`}>{c.name}</Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <div className={s.col}>
-          <h2 className={s.head}>Get in touch</h2>
-          <ul>
-            <li>
-              <Link to="/join">Join the society</Link>
-            </li>
-            <li className={s.stand}>Email: {PH("email address")}</li>
-          </ul>
-          <h2 className={`${s.head} ${s.follow}`}>Follow us</h2>
-          <a href={INSTAGRAM} target="_blank" rel="noopener noreferrer" className={`${s.icon} glass glass-light`} aria-label="Instagram @crescentlitsociety">
-            <InstagramIcon />
-          </a>
+        <div className={s.bandRow}>
+          <Link to="/join" className={s.button}>Join the society</Link>
+          <a href={INSTAGRAM} target="_blank" rel="noopener noreferrer" className={s.handle}>@crescentlitsociety</a>
+          <span className={s.bracket}>[ Open to every department ]</span>
         </div>
       </div>
-      <Wordmark lines={here.lines} />
+
+      <div className={s.panel}>
+        <Wordmark lines={here.lines} />
+        <div className={s.navRow}>
+          <nav aria-label="Footer">
+            <ul className={s.links}>
+              <li><Link to="/">Home</Link></li>
+              {CLUB_PAGES.map((c) => (
+                <li key={c.slug}><Link to={`/sub-clubs/${c.slug}`}>{c.name}</Link></li>
+              ))}
+              <li><Link to="/editorial-board">Editorial Board</Link></li>
+            </ul>
+          </nav>
+          <button type="button" onClick={toTop} className={s.top}>Back to top <span aria-hidden="true">↑</span></button>
+        </div>
+        <div className={s.fine}>
+          <span>&copy; 2026 {SOCIETY}</span>
+          <a href={INSTAGRAM} target="_blank" rel="noopener noreferrer" className={s.icon} aria-label="Instagram @crescentlitsociety"><InstagramIcon /></a>
+          <span>B.S. Abdur Rahman Crescent Institute, Vandalur, Chennai</span>
+        </div>
+      </div>
     </footer>
   );
 }
