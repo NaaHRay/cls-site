@@ -1,13 +1,13 @@
 import { useEffect } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { QUIZZERS_NAME, QUIZZERS_PATH } from "@/content/quizzers/copy";
-import ClubInfo from "@/components/club-scroll/ClubInfo";
 import ClubScroll from "@/components/club-scroll/ClubScroll";
 import { clubStory } from "@/components/club-scroll/story";
 import { quizzers } from "@/content/clubs";
+import QuizzersPromo from "./QuizzersPromo";
 import "./quizzers.css";
 
-// The page a poster opens: hero, what the Circuit is, then "Inside the club"; the site footer follows. Back,
+// The page a poster opens: hero, what the Circuit is, then "Inside the club". Back,
 // browser Back and Escape all return to the tunnel, which mounts fresh: camera at the start, title up,
 // drift running.
 export default function QuizzersAbout() {
@@ -22,14 +22,10 @@ export default function QuizzersAbout() {
 
   return (
     <article className="qz qz-about pb-9 max-md:pb-8">
-      <Link to={QUIZZERS_PATH} className="qz-back t-label ml-7 max-md:ml-4">
-        ← Back to the posters
-      </Link>
-      <header className="px-7 pt-8 max-md:px-4 max-md:pt-6">
-        <h1 className="qz-about-title">{QUIZZERS_NAME}</h1>
-        <p className="t-body-hi mt-4">{quizzers.page.identity}</p>
+      <header>
+        <h1 className="sr-only">{QUIZZERS_NAME}</h1>
+        <QuizzersPromo />
       </header>
-      <ClubInfo club={quizzers} />
       <ClubScroll story={clubStory(quizzers)} />
     </article>
   );

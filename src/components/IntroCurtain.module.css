@@ -1,0 +1,12 @@
+/* Above the bar (NavBar is z-100). Slides up out of view on leave; no slide under reduced motion. */
+.curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  height: 100dvh;
+  overflow: hidden;
+  transition: transform 0.7s cubic-bezier(0.7, 0, 0.2, 1);
+}
+.curtain[data-leaving] { transform: translateY(-100%); }
+.curtain[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .curtain { transition: none; } }
