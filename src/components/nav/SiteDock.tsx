@@ -20,7 +20,8 @@ const ICONS: Record<(typeof NAV_LINKS)[number]["to"], DockItem["icon"]> = {
 
 const ITEMS: DockItem[] = NAV_LINKS.map((l) => ({ id: l.to, label: l.label.toUpperCase(), icon: ICONS[l.to] }));
 
-// Hover (or focus) the Sub-clubs button and the four clubs drop out beneath it as buttons in the dock's own design.
+// Hover, focus or click the Sub-clubs button and the four clubs drop out beneath it as buttons in the dock's own
+// design. Sub-clubs itself goes nowhere: the four clubs are all it offers.
 const isSubClubs = (el: EventTarget | null) => !!(el as Element | null)?.closest?.("button.animated-top-dock__link")?.textContent?.includes("SUB-CLUBS");
 
 export default function SiteDock() {
@@ -42,7 +43,7 @@ export default function SiteDock() {
   };
   return (
     <div className="contents" onPointerOver={reveal} onPointerLeave={later} onFocus={reveal} onBlur={(e) => !fly.current?.contains(e.relatedTarget as Node) && later()}>
-      <AnimatedTopDock className="site-dock" items={ITEMS} activeId={active ?? ""} onSelect={(to) => navigate(to)} />
+      <AnimatedTopDock className="site-dock" items={ITEMS} activeId={active ?? ""} onSelect={(to) => to !== "/sub-clubs" && navigate(to)} />
       <nav ref={fly} aria-label="Sub-clubs" data-open={x !== null} className="animated-top-dock__nav site-dock-fly" style={x === null ? undefined : { left: x }}>
         {CLUBS.map((c) => (
           <Link key={c.slug} to={`/sub-clubs/${c.slug}`} tabIndex={x === null ? -1 : 0} onClick={() => setX(null)} className={`animated-top-dock__item animated-top-dock__link${pathname.startsWith(`/sub-clubs/${c.slug}`) ? " is-here" : ""}`}>

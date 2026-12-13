@@ -24,7 +24,7 @@ const router = createBrowserRouter([
     HydrateFallback: () => null,
     children: [
       { path: "/", Component: Home },
-      { path: "/sub-clubs", lazy: stub("Sub-clubs") },
+      { path: "/sub-clubs", Component: () => <h1 className="sr-only">Sub-clubs</h1> }, // no section yet, just the nav
       { path: "/sub-clubs/quizzers-circuit", lazy: { Component: async () => (await import("@/features/quizzers/PosterTunnel")).default } },
       { path: "/sub-clubs/quizzers-circuit/about", lazy: { Component: async () => (await import("@/features/quizzers/QuizzersAbout")).default } },
       { path: "/sub-clubs/writers-guild", lazy: { Component: async () => (await import("@/features/writers/WritersGuild")).default } },

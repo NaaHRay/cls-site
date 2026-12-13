@@ -97,7 +97,7 @@ export default function PhoneMenu() {
           <nav aria-label="Main" className="flex-1 flex flex-col justify-center gap-7 pb-8">
             <ul className="flex flex-col gap-4">
               {line(0, <NavItem to={home.to} label={home.label} onNavigate={close} markId="menu" className={big} />)}
-              {line(1, <NavItem to={subClubs.to} label={subClubs.label} onNavigate={close} markId="menu" className={big} />)}
+              {line(1, <span className={big}>{subClubs.label}</span>)} {/* a heading for the four clubs, not a link */}
               <li>
                 <ul className="flex flex-col gap-2 pl-5 ml-1 border-l border-line" aria-label="Sub-clubs">
                   {CLUBS.map((c, i) => (
