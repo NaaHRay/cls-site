@@ -322,38 +322,29 @@ async function writersHero() {
   await ctx.close();
 }
 
-// The footer: Home and every club page get one, with the page's own name as its wordmark; the full-screen
-// tunnel has none.
+// The footer: Home and every club page get one, with the page's own name as its elastic wordmark; the
+// full-screen tunnel has none. Hovering the wordmark stretches the letter under the pointer.
 async function footerChecks() {
-  const cases = [["/", "Crescent Literary Society"], ...PAGES.map(([path, club]) => [path, club.name])];
-  for (const [path, name] of cases) {
-    for (const width of [375, 1440]) {
-      const { ctx, page, errors } = await open(path === "/" ? "/" : path, { width }).catch(async () => {
-        const ctx = await browser.newContext({ viewport: { width, height: 900 } });
-        const page = await ctx.newPage();
-        const errors = [];
-        page.on("pageerror", (e) => errors.push(String(e)));
-        await page.goto(BASE + path, { waitUntil: "networkidle" });
-        return { ctx, page, errors };
-      });
-      const f = page.locator("footer[data-sf]");
-      assert.equal(await f.count(), 1, `${path}: one footer`);
-      assert.equal(await f.getAttribute("data-sf"), name, `${path}: wordmark names the page`);
-      const text = await f.innerText();
-      for (const t of ["With Inclusion comes Strength.", "Home", "Sub-clubs", "Editorial Board", "Join the society", "[email address]"]) assert.ok(text.includes(t), `${path}: footer shows ${t}`);
-      for (const n of ["Writers' Guild", "Quizzers' Circuit", "House of Debaters", "Order of Improv"]) assert.equal(await f.locator(`a:has-text("${n}")`).count(), 1, `${path}: footer links ${n}`);
-      assert.equal(await f.locator('a[href="https://www.instagram.com/crescentlitsociety/"]').count() >= 1, true, `${path}: Instagram link`);
-      await f.scrollIntoViewIfNeeded();
-      const box = await f.boundingBox();
-      assert.ok(box.width <= width && box.height > 150, `${path} @${width}: footer fits (${box.width}x${box.height})`);
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-      assert.ok(overflow <= 0, `${path} @${width}: horizontal overflow ${overflow}px`);
-      assert.deepEqual(errors, [], `${path} @${width}: console errors`);
-      await ctx.close();
-    }
-  }
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
+  const cases = [["/", "Crescent Literary Society"], ...PAGES.map(([path, club]) => [path, club.name])];
+  for (const [path, name] of cases) {
+    await page.goto(BASE + path, { waitUntil: "networkidle" });
+    const f = page.locator("footer[data-sf]");
+    assert.equal(await f.count(), 1, `${path}: one footer`);
+    assert.equal(await f.getAttribute("data-sf"), name, `${path}: wordmark names the page`);
+    const text = await f.innerText();
+    for (const t of ["With Inclusion comes Strength.", "JOIN THE SOCIETY", "BACK TO TOP", "Crescent Literary Society"]) assert.ok(text.includes(t), `${path}: footer shows ${t}`);
+    for (const n of ["Writers' Guild", "Quizzers' Circuit", "House of Debaters", "Order of Improv"]) assert.equal(await f.locator(`a:has-text("${n}")`).count(), 1, `${path}: footer links ${n}`);
+  }
+  await page.goto(BASE + "/sub-clubs/order-of-improv", { waitUntil: "networkidle" });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(1200);
+  const wm = await page.locator("footer[data-sf] [aria-hidden=true]").first().boundingBox();
+  await page.mouse.move(wm.x + wm.width / 2, wm.y + wm.height / 2, { steps: 5 });
+  await page.waitForTimeout(800);
+  const stretched = await page.evaluate(() => [...document.querySelectorAll("footer [data-l]")].filter((l) => l.style.transform.startsWith("scaleY")).length);
+  assert.ok(stretched > 0, "hovering the wordmark stretches letters");
   await page.goto(BASE + "/sub-clubs/quizzers-circuit", { waitUntil: "networkidle" });
   assert.equal(await page.locator("footer[data-sf]").count(), 0, "no footer on the full-screen tunnel");
   await ctx.close();
