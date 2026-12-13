@@ -1,4 +1,3 @@
-import ClubInfo from "@/components/club-scroll/ClubInfo";
 import ClubScroll from "@/components/club-scroll/ClubScroll";
 import { clubStory } from "@/components/club-scroll/story";
 import ImprovHero from "@/components/improv-hero/ImprovHero";
@@ -20,7 +19,6 @@ export default function ClubPage({ club }: { club: Club }) {
         <p className="t-label text-ink-muted mt-4">{club.eyebrow}</p>
       </section>
       )}
-      {club.slug !== "order-of-improv" && <ClubInfo club={club} />}
       <ClubScroll story={clubStory(club)} />
     </>
   );
