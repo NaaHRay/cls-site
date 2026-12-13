@@ -1,4 +1,10 @@
 import type { Club } from "./types";
+// Writer's Nook and Obverse entries are edited in the CMS at /admin; their "so far" lists follow those files.
+import nook from "../../../content/writers/writers-nook.json" with { type: "json" };
+import obverse from "../../../content/writers/obverse.json" with { type: "json" };
+
+/** "Title, by Writer", once per piece (a piece can run over several entries). */
+const pieces = (es: { title: string; credit: string }[]) => [...new Set(es.map((e) => `${e.title}, by ${e.credit}`))];
 
 export const writers: Club = {
   slug: "writers-guild",
@@ -33,7 +39,7 @@ export const writers: Club = {
       format: "A short story, with an excerpt on a poster",
       youGet: "Readers for your fiction, and credit for it",
       steps: ["A member writes a short story.", "A few lines from it are set on a Writer's Nook poster.", "The story goes out with the writer's name on it."],
-      seen: { label: "Stories so far", items: ["The Other Side of the Moon, by Divyadarshini J", "The Girl Who Borrowed Tomorrow, by Sri Vilachini L"] },
+      seen: { label: "Stories so far", items: pieces(nook.editions) },
       story: [
         "A short story asks for more than a good idea. It needs someone to want something, a reason they cannot simply have it, and an ending that changes how the beginning reads. The Writer's Nook is the Guild's shelf for that kind of work. Members bring a finished story, and a few of its lines are set on a notebook page so a passing reader has a reason to stop.",
         "The two stories there so far could hardly be further apart. In The Other Side of the Moon, a three in the morning alert warns a city not to look up, and a message arrives from a sister who vanished. In The Girl Who Borrowed Tomorrow, lifespans hang in glass vials around people's necks. Both start from one strange rule and follow it honestly to the end.",
@@ -48,7 +54,7 @@ export const writers: Club = {
       format: "A long essay with a clear point of view",
       youGet: "Room to argue something properly",
       steps: ["Pick a question you keep returning to.", "Read around it and note where your facts come from.", "Make your case and leave the reader a question."],
-      seen: { label: "Essays so far", items: ["What are we trading for artificial intelligence?, by Feyza", "Climate Change, by Ahmed Aseel", "The Life You Can Afford, by Minha T"] },
+      seen: { label: "Essays so far", items: pieces(obverse.editions) },
       story: [
         "An obverse is one face of a coin, and the name suits the work: every subject has more than the side we are used to seeing. These essays take something familiar and turn it over. One asks what we hand over in exchange for free artificial intelligence. Another asks how much of a life is chosen, and how much is simply the life a person can afford to have.",
         "The essays are longer than anything else the Guild puts out, and they ask more of their writers. An opinion has to be supported, sources have to be named, and the other side has to be taken seriously. They also do not need to settle the matter. Several of them end on a question, because a good essay should keep working after the reader has closed it.",

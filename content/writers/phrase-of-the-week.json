@@ -1,0 +1,46 @@
+{
+  "editions": [
+    {
+      "title": "Catch-22",
+      "credit": "Sumaiya Farheen",
+      "body": "A difficult situation in which you cannot solve a problem because the solution itself creates another problem.",
+      "example": "She needs work experience to get a job, but she needs a job to gain experience—a classic Catch-22."
+    },
+    {
+      "title": "Achilles' Heel",
+      "credit": "Dharishana K",
+      "body": "A weakness or vulnerable point in a person, system, or character, despite overall strength.",
+      "example": "He was an incredible overall student, but his inability to manage time properly proved to be his Achilles heel during finals week."
+    },
+    {
+      "title": "The Poisoned Chalice",
+      "credit": "Minha T",
+      "body": "Something that seems desirable or beneficial at first but ultimately causes problems or suffering.",
+      "example": "We spend our lives chasing the things we desire most, only to discover that what we once dreamed of can sometimes become a poisoned chalice."
+    },
+    {
+      "title": "Moot Point",
+      "credit": "Divya",
+      "body": "A question or issue that is often discussed or debated but is not significant or cannot be resolved.",
+      "example": "Whether the decision was right or wrong is now a moot point; what matters is what we do next."
+    },
+    {
+      "title": "In Fine Fettle",
+      "credit": "Ahmed Aseel",
+      "body": "In good condition, healthy or feeling good.",
+      "example": "Nathan rushed his cat Twiggy to the emergency vet because he ate up a chewing gum. Little fella is “in fine fettle” now."
+    },
+    {
+      "title": "Viscount",
+      "credit": "Ruchita",
+      "body": "A British title of nobility, ranking below an earl and above a baron.",
+      "example": "The young viscount inherited the estate after his father's death."
+    },
+    {
+      "title": "Touch Grass",
+      "credit": "Syed Omar",
+      "body": "To participate in normal activities in the real world, especially as opposed to online experiences and interactions.",
+      "example": "To counter burnout, we must encourage what modern digital culture colloquially terms the need to ‘touch grass’."
+    }
+  ]
+}
