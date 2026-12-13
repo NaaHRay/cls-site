@@ -1,15 +1,16 @@
-# Decap CMS for the club newsletter shelf (the Editorial Board page).
+# Decap CMS for the club newsletter shelf (the Editorial Board page) and the Writers' Guild's
+# Writer's Nook and Obverse books.
 # Who can sign in: GitHub users with write access to the repository below (add them as collaborators).
 backend:
   name: github
   repo: NaaHRay/cls-site
   branch: main
   commit_messages:
-    create: "Newsletter: add {{slug}}"
-    update: "Newsletter: update {{slug}}"
-    delete: "Newsletter: remove {{slug}}"
-    uploadMedia: "Newsletter: upload {{path}}"
-    deleteMedia: "Newsletter: delete {{path}}"
+    create: "{{collection}}: add {{slug}}"
+    update: "{{collection}}: update {{slug}}"
+    delete: "{{collection}}: remove {{slug}}"
+    uploadMedia: "CMS: upload {{path}}"
+    deleteMedia: "CMS: delete {{path}}"
 
 # Local testing: run `npx decap-server` beside the dev server, then open /admin/index.html.
 local_backend: true
@@ -66,3 +67,29 @@ collections:
         hint: "Up to 7 pages from inside the issue, in order (pages 2 to 8 of the PDF), about 768 px wide. They are printed on the book's pages when it opens; the last page links to the PDF."
         field: { name: page, label: Page, widget: image }
       - { name: pdf, label: PDF of the full issue, widget: file, required: false, media_library: { config: { multiple: false } } }
+
+  # The Writers' Guild's books (the Writers' Guild page: the flying books, the page's lists and the
+  # "Stories so far" / "Essays so far" lines). Phrase of the Week is not edited here.
+  - name: writers
+    label: Writers' Guild
+    description: "Each entry is one spread of the book: the title and writer on the left page, the text on the right. The book prints the first four entries; later ones are listed on the page only."
+    files:
+      - name: writers-nook
+        label: Writer's Nook (stories)
+        file: content/writers/writers-nook.json
+        fields: &entries
+          - name: editions
+            label: Entries
+            label_singular: Entry
+            widget: list
+            min: 1
+            summary: "{{fields.title}} · {{fields.credit}}"
+            hint: "Order is the order in the book. A story that runs over two pages is two entries with the same title and writer."
+            fields:
+              - { name: title, label: Title, widget: string }
+              - { name: credit, label: Writer, widget: string }
+              - { name: body, label: Text, widget: text, hint: "About 80 words fit on a page; longer text is cut off in the book. Each new line starts a new line on the page." }
+      - name: obverse
+        label: Obverse (essays)
+        file: content/writers/obverse.json
+        fields: *entries

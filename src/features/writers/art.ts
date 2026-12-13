@@ -1,20 +1,21 @@
 // Page art, drawn once onto canvases: covers, title pages, edition pages and the loose glyph pages.
 // Fonts must be loaded before any of this runs (Stage waits on document.fonts first).
 import * as THREE from "three";
-import data from "../../../content/writers/editions.json";
+// Each book's entries are a file in content/writers/; Writer's Nook and Obverse are edited in the CMS at /admin.
+import nook from "../../../content/writers/writers-nook.json";
+import obverse from "../../../content/writers/obverse.json";
+import phrases from "../../../content/writers/phrase-of-the-week.json";
 
 export type Edition = { title: string; body: string; credit: string; example?: string };
 export type Project = { slug: string; name: string; cadence: string; editions: Edition[]; cover: string; ink: string };
 
-// Cover colours from the site palette (src/styles/tokens.css). Change a book's colour here.
-export const BOOKS: Record<string, { cover: string; ink: string }> = {
-  "writers-nook": { cover: "#1C2B8F", ink: "#F2EFE6" },
-  obverse: { cover: "#5D5956", ink: "#F2EFE6" },
-  "phrase-of-the-week": { cover: "#801F2C", ink: "#F2EFE6" },
-};
-
-/** The books, in shelf order; editions print in the order the JSON lists them. */
-export const PROJECTS: Project[] = data.projects.map((p) => ({ ...p, ...BOOKS[p.slug] }));
+/** The books, in shelf order; entries print in the order their file lists them. Cover colours come from the
+ *  site palette (src/styles/tokens.css): change a book's colour here. */
+export const PROJECTS: Project[] = [
+  { slug: "writers-nook", name: "Writer's Nook", cadence: "Story writing", editions: nook.editions, cover: "#1C2B8F", ink: "#F2EFE6" },
+  { slug: "obverse", name: "Obverse", cadence: "Essays", editions: obverse.editions, cover: "#5D5956", ink: "#F2EFE6" },
+  { slug: "phrase-of-the-week", name: "Phrase of the Week", cadence: "One phrase every week", editions: phrases.editions, cover: "#801F2C", ink: "#F2EFE6" },
+];
 
 const HAND = '"Handlee", "Segoe Print", cursive';
 const SLAB = '"Antic Slab", Rockwell, serif';
@@ -145,11 +146,13 @@ const phrasePage = (e: Edition | undefined, page: number) =>
     block(e.credit, 18, SLAB, 24, 0);
   });
 
-/** The eight pages after the title spread, left to right. Phrases take a page each, other entries a spread. */
+/** The eight pages after the title spread, left to right. Phrases take a page each, other entries a spread,
+ *  so a book prints its first four stories or essays (or eight phrases); the rest are listed on the page only. */
 export const bookPages = (p: Project) =>
   Array.from({ length: 8 }, (_, i) => {
     if (p.slug === "phrase-of-the-week") return phrasePage(p.editions[i], i + 2);
     const e = p.editions[i >> 1];
+    if (!e) return phrasePage(undefined, i + 2); // fewer than four entries: a bare page
     return i % 2 ? editionRight(e, i + 2) : editionLeft(e, i + 2);
   });
 
