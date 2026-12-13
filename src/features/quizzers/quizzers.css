@@ -178,3 +178,17 @@
 @media (prefers-reduced-motion: reduce) {
   .qz-grain { animation: none; }
 }
+/* The promo's sound toggle, as authored: amber-edged, bottom right of the curtain. */
+.qz-sound {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  padding: 7px 14px;
+  border: 1px solid #E3A83A;
+  border-radius: 8px;
+  background: #262420;
+  color: #efe6d2;
+  font: 500 13px system-ui, sans-serif;
+  cursor: pointer;
+}
+.qz-sound:focus-visible { outline: 2px solid #E3A83A; outline-offset: 2px; }

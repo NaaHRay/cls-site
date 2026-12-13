@@ -51,6 +51,7 @@ export default function IntroCurtain({ done, onShownChange, className = "", chil
     const onTouchStart = (e: TouchEvent) => { touchY = e.touches[0].clientY; };
     const onTouchMove = (e: TouchEvent) => { const dy = touchY - e.touches[0].clientY; if (dy > 30) leave(); else if (dy < -30) back(); };
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === " " && (e.target as Element).closest?.("button")) return; // Space presses that button
       if (["ArrowDown", "PageDown", " ", "End"].includes(e.key)) leave();
       else if (["ArrowUp", "PageUp", "Home"].includes(e.key)) back();
     };
