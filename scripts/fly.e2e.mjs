@@ -201,9 +201,10 @@ const CHECKS = {
   async plain() {
     const { ctx, page } = await open("/");
     await page.getByRole("button", { name: /SUB-CLUBS/ }).first().click();
-    await page.waitForURL("**/sub-clubs");
     await page.waitForTimeout(800);
-    assert.equal(await seen(page), false, "an unregistered page doesn't fly");
+    assert.equal(new URL(page.url()).pathname, "/", "Sub-clubs goes nowhere; it only shows the four clubs");
+    assert.equal(await page.locator("nav.site-dock-fly[data-open=true] a").count(), 4, "the four clubs show");
+    assert.equal(await seen(page), false, "no flight");
     await ctx.close();
     const q = await open("/sub-clubs/quizzers-circuit/about");
     await q.page.locator("a.qz-back").click();
