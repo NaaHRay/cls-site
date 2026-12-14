@@ -2,6 +2,7 @@
 // leaves and roses; a space cuts the stems. Drawing and motion are kept as close to the original as the hero
 // needs. Left out: other gardeners (live), butterflies, poster mode, exports, backspace/enter, typing from the keyboard.
 // The boundary is typed: see mountGarden.
+import { canvasDpr } from "@/lib/device";
 
 export type GardenColors = { red: string; blue: string; line: string; text: string; vein: string };
 type Opts = {
@@ -18,7 +19,7 @@ class Garden {
     this.cv = canvas; this.o = o; this.F = o.fontFamily; this.C = o.colors;
     this.g = canvas.getContext("2d");
     this.letters = []; this.uid = 1; this.cache = {}; this.Sd = 0; this.St = 0; this.wrapped = false;
-    this.t0 = performance.now(); this.lastKey = 0; this.rand = Math.random; this.fa = {}; this.mx = null; this.visible = true;
+    this.t0 = performance.now(); this.lastKey = 0; this.rand = Math.random; this.fa = {}; this.mx = null; this.visible = true; this.hot = 0; this.beat = -1;
     this.boil = !o.reduced;
   }
 
@@ -98,11 +99,12 @@ class Garden {
 
   // ---------- layout ----------
   resize() {
-    const c = this.cv, r = c.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
+    const c = this.cv, r = c.getBoundingClientRect(), d = canvasDpr(2);
     if (!r.width || !r.height) return;
     this.W = r.width; this.H = r.height; this.dpr = d;
     c.width = Math.round(r.width * d); c.height = Math.round(r.height * d);
     this.cache = {};
+    this.hot = performance.now() + 1500; // letters ease to their new places
     this.layout(true);
     if (this.o.reduced) this.paint(performance.now(), false);
   }
@@ -431,6 +433,10 @@ class Garden {
     this.Sd += (this.St - this.Sd) * k;
     this.cx += (this.ctx_ - this.cx) * k; this.cy += (this.cty - this.cy) * k;
     for (const l of this.letters) if (l.tx != null) { l.x += (l.tx - l.x) * k; l.y += (l.ty - l.y) * k; }
+    // At rest (grown, caret gone, pointer still) only the 8 fps boil changes the picture: paint on its beat.
+    const beat = Math.floor(now / 120);
+    if (now > Math.max(this.hot, this.lastKey + 6000) && beat === this.beat) return;
+    this.beat = beat;
     this.paint(now, this.typing || now - this.lastKey < 2200);
   }
 }
@@ -495,9 +501,10 @@ export function mountGarden(canvas: HTMLCanvasElement, o: Opts): { destroy: () =
       const r = canvas.getBoundingClientRect();
       const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
       if (inside) { G.mx = e.clientX - r.left; G.my = e.clientY - r.top; } else G.mx = null;
+      G.hot = performance.now() + 1500; // full frame rate while the roses lean and settle
     };
-    const rest = (e: PointerEvent) => { if (e.pointerType !== "mouse") G.mx = null; }; // roses relax when a finger lifts
-    const leave = () => { G.mx = null; };
+    const rest = (e: PointerEvent) => { if (e.pointerType !== "mouse") (G.mx = null), (G.hot = performance.now() + 1500); }; // roses relax when a finger lifts
+    const leave = () => { G.mx = null; G.hot = performance.now() + 1500; };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", rest);
     window.addEventListener("pointercancel", rest);

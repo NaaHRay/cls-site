@@ -2,6 +2,7 @@
 // one frame number f (1..240 of the 24 fps reference clip). Numbers come from reff/look-plan.md.
 // Layout is in "local space" (the reference at camera scale 1.0, 1280 x 720); everything that scales with
 // the slow pull-back is drawn inside one transform. The wall plate stays in screen space.
+import { canvasDpr } from "@/lib/device";
 export const FRAMES = 240;
 export const FPS = 24;
 
@@ -253,7 +254,7 @@ export function createPinboard(canvas: HTMLCanvasElement, plate: HTMLImageElemen
   function resize() {
     w = canvas.clientWidth || 1;
     h = canvas.clientHeight || 1;
-    dpr = Math.min(devicePixelRatio || 1, 2);
+    dpr = canvasDpr(2);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     cover = Math.max(w / LW, h / LH);

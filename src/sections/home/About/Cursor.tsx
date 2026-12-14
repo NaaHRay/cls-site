@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { canvasDpr } from "@/lib/device";
 
 // The diary's cursor: a small ring with a dot, a trail of dots that shrink and fade behind it, and a pen
 // nib inside the ring over the pages. It grows over anything you can press or drag. Drawn on one small
@@ -31,7 +32,7 @@ export default function Cursor() {
 
     let w = 0, h = 0;
     const size = () => {
-      const r = stage.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
+      const r = stage.getBoundingClientRect(), d = canvasDpr(2);
       w = r.width; h = r.height;
       cv.width = w * d; cv.height = h * d;
       g.setTransform(d, 0, 0, d, 0, 0);

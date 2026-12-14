@@ -1,6 +1,7 @@
 // The flythrough's WebGL strip: one mesh per page snapshot, bent by the shader in curve.glsl.ts.
 // Sizes are read once per flight (setTiles) and held, so a resize mid-flight can't stretch it.
 import * as THREE from "three";
+import { canvasDpr, lowPower } from "@/lib/device";
 import { FRAG, VERT } from "./curve.glsl";
 import { SHAPE, cameraAt, flatDistance, fovFor, tmFor } from "./math";
 
@@ -13,9 +14,10 @@ export type View = { w: number; h: number; upx: number; tm: number; camera: THRE
 const ROWS = 200;
 
 export function createStage(canvas: HTMLCanvasElement) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowPower, alpha: true });
+  renderer.debug.checkShaderErrors = import.meta.env.DEV; // the check stalls on each shader compile
   renderer.setClearColor(0x000000, 0); // the void is the chrome canvas behind this one
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(canvasDpr(2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(51, 1, 0.05, 100);

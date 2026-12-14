@@ -76,6 +76,7 @@ export function createTopDockController(
     }
     pointerActive = true;
     dirty = true;
+    wake();
     root.dataset.dockState = "active";
   };
 
@@ -89,12 +90,14 @@ export function createTopDockController(
     });
     pointerActive = false;
     dirty = true;
+    wake();
     root.dataset.dockState = "focus";
   };
 
   const reset = () => {
     pointerActive = false;
     dirty = true;
+    wake();
     items.forEach((state) => {
       state.target = 0;
       state.element.dataset.dockNear = "false";
@@ -139,8 +142,9 @@ export function createTopDockController(
         if (items.every((state) => state.target === 0)) root.dataset.dockState = "idle";
       }
     }
-    frame = requestAnimationFrame(draw);
+    frame = enabled && dirty ? requestAnimationFrame(draw) : 0; // idle: no frames until something moves
   };
+  const wake = () => { if (!frame) frame = requestAnimationFrame(draw); };
 
   const onPointerMove = (event: PointerEvent) => setTargets(event.clientX);
   const onWindowPointerMove = (event: PointerEvent) => {

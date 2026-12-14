@@ -4,6 +4,7 @@
  * Assets: public/tunnel/atlas0.jpg, atlas1.jpg, atlas2.jpg
  */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { canvasDpr } from "@/lib/device";
 import { firstFrameNeeds, holdDuringFlight } from "@/components/fly/hold";
 import { useNavigate } from "react-router";
 import * as THREE from "three";
@@ -54,7 +55,8 @@ export default function PosterTunnel({
     let renderer: THREE.WebGLRenderer;
     try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: true }); } // readable, for the flythrough snapshot
     catch { setNoGL(true); return; }
-    const DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+    const DPR = canvasDpr(1.5);
+    renderer.debug.checkShaderErrors = import.meta.env.DEV; // the check stalls on each shader compile
     renderer.setPixelRatio(DPR); renderer.setClearColor(0x000000, 1);
 
     /* textures */

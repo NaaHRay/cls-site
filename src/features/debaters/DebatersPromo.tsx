@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { canvasDpr } from "@/lib/device";
 import IntroCurtain from "@/components/IntroCurtain";
 import speaker from "./promo/speaker.webp";
 import mouthBW from "./promo/mouthBW.webp";
@@ -31,7 +32,7 @@ export default function DebatersPromo() {
     // the stage at ox, oy). Drawn at device resolution, so it stays sharp at any size.
     let LW = W, LH = H, ox = 0, oy = 0, k = 1;
     const fit = () => {
-      const r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2), s = Math.min(r.width / W, r.height / H) || 1;
+      const r = cv.getBoundingClientRect(), dpr = canvasDpr(2), s = Math.min(r.width / W, r.height / H) || 1;
       LW = r.width / s; LH = r.height / s; ox = (LW - W) / 2; oy = (LH - H) / 2; k = s * dpr;
       cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
     };
