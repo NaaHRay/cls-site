@@ -1,9 +1,10 @@
 // Snapshots for the flythrough: the screen as the user sees it, a cache of each page's last snapshot,
 // and a title card for pages never visited. Every bitmap is flipped at creation (the strip's shader expects it).
 import { domToCanvas } from "modern-screenshot";
+import { canvasDpr } from "@/lib/device";
 import type { Section } from "@/lib/sections";
 
-export const captureScale = () => Math.min(devicePixelRatio, 1.5);
+export const captureScale = () => canvasDpr(1.5);
 
 const flip = (c: HTMLCanvasElement) => createImageBitmap(c, { imageOrientation: "flipY" });
 

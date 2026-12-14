@@ -1,6 +1,7 @@
 // A tall section with a sticky stage. One ScrollTrigger turns the scroll into P (0..1) and scene.ts
 // draws everything from P. Reduced motion: no tall track, Previous / Next step through the spreads.
 import { useEffect, useRef, useState } from "react";
+import { holdDuringFlight } from "@/components/fly/hold";
 import { useGsap } from "@/lib/gsap";
 import { lenis } from "@/lib/smooth";
 import { pAt, SPREADS } from "./timeline";
@@ -70,12 +71,15 @@ export default function Stage({ projects, onFail }: { projects: Project[]; onFai
         s.jump(-r.top / Math.max(1, r.height - innerHeight));
       }
       if (import.meta.env.DEV) (window as unknown as { setP?: (p: number) => void }).setP = s.jump;
-      const io = new IntersectionObserver(([e]) => (e.isIntersecting ? s.start() : s.stop()));
+      let seen = false;
+      const io = new IntersectionObserver(([e]) => ((seen = e.isIntersecting) ? s.start() : s.stop()));
       io.observe(el); // no rendering while off-screen
+      const unhold = holdDuringFlight(() => s.hold(true), () => (s.hold(false), seen && s.start()));
       const ro = new ResizeObserver(() => s.resize());
       ro.observe(canvas);
       cleanup = () => {
         io.disconnect();
+        unhold();
         ro.disconnect();
         s.dispose();
         canvas.remove();

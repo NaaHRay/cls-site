@@ -3,6 +3,7 @@
 // Order of Improv hero: 13 letter tiles tossed along arcs ("Yes, and..."), smoky stage-light beams, a camera that
 // follows the chain, then holds at HOLD until the visitor scrolls; the exit reels the chain back and dives through
 // the first O into the ink colour. Plain Canvas 2D; no dependencies.
+import { canvasDpr } from "@/lib/device";
 
 export type Palette = 0 | 1;
 export type Phase = "intro" | "scroll";
@@ -20,7 +21,7 @@ export function createImprovHero(cv: HTMLCanvasElement, opts: Opts = {}): Improv
   let pal = PALS[opts.palette ?? 1];
   let W, H, dpr;
   function size() {
-    dpr = window.devicePixelRatio || 1;
+    dpr = canvasDpr(Infinity);
     W = cv.clientWidth;
     H = Math.max(340, Math.min(Math.round(W * 0.62), window.innerHeight - 72)); // capped so the whole stage fits one screen (below the 72px top bar)
     cv.style.height = H + "px";

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from "react";
 import ScrollRail from "@/components/ScrollRail";
 import { PLACEHOLDER as P } from "@/content/placeholders";
+import { lowPower } from "@/lib/device";
 import { useGsap } from "@/lib/gsap";
 import { lenis } from "@/lib/smooth";
 import { BEATS, BEAT_NAMES, FOCUS, LENGTH, SETTLE, beatAt } from "./beats";
@@ -196,7 +197,7 @@ export default function DiaryStage() {
       // Depth of field. A group is soft (blur by tier, dimmed) until its stop: it resolves, then drops the filter
       // (a blur(0) filter still costs a pass), and softens again when the camera leaves. The CSS in components.css
       // gives the page clones (Bend.tsx) the same soft look, so a turning page doesn't pop sharp.
-      const BLUR = { near: 3, mid: 5 } as const;
+      const BLUR = lowPower ? { near: 1.5, mid: 2.5 } : { near: 3, mid: 5 }; // weak machines: half the radius, half the cost
       const soft = (_: number, g: Element) => `blur(${BLUR[(g.getAttribute("data-tier") as keyof typeof BLUR) ?? "near"]}px) brightness(0.82)`;
       const sharp = "blur(0px) brightness(1)";
       const groups = (id: string) => el.querySelectorAll(`[data-focus="${id}"]`);
@@ -215,7 +216,7 @@ export default function DiaryStage() {
         pose(rightPageX, BOOK_H / 2, k(fit, 0.8), 55, -9, () => vw() * 0.28, () => vh() * 0.5),
         { ...pose(rightPageX, BOOK_H / 2, half, 16, -3), duration: 1, ease: "power2.out" },
         0,
-      ).fromTo(lens, { filter: "blur(10px)" }, { filter: "blur(0px)", duration: 0.9 }, 0)
+      ).fromTo(lens, { filter: `blur(${lowPower ? 5 : 10}px)` }, { filter: "blur(0px)", duration: 0.9 }, 0)
         // blur(0px) still costs a render pass over the whole scene: drop the filter once sharp
         .set(lens, { filter: "none" }, 0.9);
       // the cover opens while the camera pulls back to the whole spread; then in to the title and down

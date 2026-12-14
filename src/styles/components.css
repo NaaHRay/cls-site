@@ -44,6 +44,9 @@
    filter on the page; these are the same values for the copies of a page that bow while it turns (Bend.tsx). */
 .diary-bendclone [data-focus] { filter: blur(3px) brightness(0.82); }
 .diary-bendclone [data-tier="mid"] { filter: blur(5px) brightness(0.82); }
+/* Weak machines (lib/device.ts): half the radius, as the timeline uses there; a blur costs by its radius. */
+html[data-lowpower] .diary-bendclone [data-focus] { filter: blur(1.5px) brightness(0.82); }
+html[data-lowpower] .diary-bendclone [data-tier="mid"] { filter: blur(2.5px) brightness(0.82); }
 
 /* The diary's top bar slides down once the book fills the room; its one-liner rises in per beat. */
 .diary-topbar {

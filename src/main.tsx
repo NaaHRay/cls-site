@@ -7,7 +7,9 @@ import Home from "@/pages/Home";
 import "@/styles/base.css";
 import { startSmoothScroll } from "@/lib/smooth";
 import { startGlassLight } from "@/lib/glass";
+import { lowPower } from "@/lib/device";
 
+document.documentElement.toggleAttribute("data-lowpower", lowPower); // CSS reads it: softer blurs
 startSmoothScroll();
 startGlassLight();
 

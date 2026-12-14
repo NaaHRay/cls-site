@@ -176,3 +176,9 @@
     transform: none !important;
   }
 }
+
+/* Weak machines (lib/device.ts): the same frosted glass, at a radius that costs far less per scroll frame. */
+html[data-lowpower] .animated-top-dock__nav,
+html[data-lowpower] .animated-top-dock__item {
+  backdrop-filter: blur(8px) saturate(75%);
+}

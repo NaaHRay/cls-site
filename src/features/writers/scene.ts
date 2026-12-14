@@ -1,6 +1,7 @@
 // The Writers' Guild scene (three.js 0.165). One value P (0..1) drives everything; see timeline.ts.
 // Lights use physical units, so the Study's r128 intensities are multiplied by PI and decay is 0.
 import * as THREE from "three";
+import { canvasDpr } from "@/lib/device";
 import { phase, outro, ending, smooth, trackLength, INTRO, OUTRO } from "./timeline";
 import { makeBook } from "./book";
 import { makeCloud } from "./cloud";
@@ -36,7 +37,8 @@ export function createScene(canvas: HTMLCanvasElement, projects: Project[], opts
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.setClearColor("#2b2724");
-  const dpr = Math.min(devicePixelRatio, mobile ? 1.25 : 1.5);
+  const dpr = canvasDpr(mobile ? 1.25 : 1.5);
+  renderer.debug.checkShaderErrors = import.meta.env.DEV; // the check stalls on each shader compile
   renderer.setPixelRatio(dpr);
 
   const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 80);
@@ -92,7 +94,7 @@ export function createScene(canvas: HTMLCanvasElement, projects: Project[], opts
   }
   resize();
 
-  let target = 0, P = 0, time = 0, raf = 0, prev = 0;
+  let target = 0, P = 0, time = 0, raf = 0, prev = 0, held = false;
   let hud: Hud = { hero: -1, spread: 0, open: false, outro: false };
   let ctaShown = false;
   const v = new THREE.Vector3();
@@ -152,6 +154,7 @@ export function createScene(canvas: HTMLCanvasElement, projects: Project[], opts
     prev = t;
     apply(dt);
     post.render(renderer, scene, camera);
+    if (held) (cancelAnimationFrame(raf), (raf = 0)); // a flight is on screen: keep this frame (components/fly/hold.ts)
   }
 
   return {
@@ -161,6 +164,8 @@ export function createScene(canvas: HTMLCanvasElement, projects: Project[], opts
     start: () => {
       if (!raf) (prev = performance.now()), (raf = requestAnimationFrame(frame));
     },
+    /** While held, start() draws one frame and stops. */
+    hold: (on: boolean) => void (held = on),
     stop: () => {
       cancelAnimationFrame(raf);
       raf = 0;

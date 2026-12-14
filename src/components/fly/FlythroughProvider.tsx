@@ -3,6 +3,7 @@
 // page tilts back into a C-shaped strip (reff/CLS 3D scroll world.html), slides to the target, and flattens
 // into it. Animation loops hold still meanwhile (hold.ts), so both snapshots are exactly what is on screen.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { canvasDpr } from "@/lib/device";
 import { createPortal, flushSync } from "react-dom";
 import { useBlocker, useLocation, useNavigate, type Blocker } from "react-router";
 import { loadGsap } from "@/lib/gsap";
@@ -98,7 +99,7 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
   function draw(p: { morph: number; scroll: number }) {
     const s = stage.current!;
     s.frame(p.scroll, p.morph);
-    drawChrome(bg.current!.getContext("2d")!, s.view, Math.min(devicePixelRatio, 2), p.scroll, p.morph, SECTIONS);
+    drawChrome(bg.current!.getContext("2d")!, s.view, canvasDpr(2), p.scroll, p.morph, SECTIONS);
     const on = Math.max(0, Math.min(SECTIONS.length - 1, Math.round(p.scroll / s.view.h)));
     list.current!.style.opacity = String(p.morph);
     hud.current!.style.transform = `translateY(${(1 - p.morph) * 100}%)`; // rises with the tilt, sinks with the flatten
@@ -169,7 +170,7 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
     }
     const s = stage.current;
     s.setTiles(tiles);
-    const VH = s.view.h, dpr = Math.min(devicePixelRatio, 2);
+    const VH = s.view.h, dpr = canvasDpr(2);
     bg.current!.width = Math.round(innerWidth * dpr);
     bg.current!.height = Math.round(innerHeight * dpr);
     const p = { morph: 0, scroll: fi * VH };
