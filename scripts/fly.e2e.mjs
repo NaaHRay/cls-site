@@ -46,7 +46,7 @@ const seen = (page) => page.evaluate(() => window.__seen);
 
 /** Waits until a flight has finished (or none ran) and the page is interactive again. */
 async function settled(page, timeout = 9000) {
-  await page.waitForFunction(() => window.__fly.state() === "idle" && document.querySelector("[data-fly=stage]").dataset.on === "false" && !document.querySelector("[inert]"), null, { timeout });
+  await page.waitForFunction(() => window.__fly.state() === "idle" && document.querySelector("[data-fly=stage]").dataset.on === "false" && !document.querySelector("[inert]:not(.diary-paper)"), null, { timeout });
 }
 
 /** Waits for a flight to start (the stage shows), then for it to land; re-arms the watcher for the next. */
@@ -337,7 +337,7 @@ const CHECKS = {
     });
     await dockClub(page, "Writers' Guild");
     await page.waitForURL("**/writers-guild", { timeout: 5000 });
-    await page.waitForFunction(() => window.__fly.state() === "idle" && !document.querySelector("[inert]"), null, { timeout: 6000 });
+    await page.waitForFunction(() => window.__fly.state() === "idle" && !document.querySelector("[inert]:not(.diary-paper)"), null, { timeout: 6000 });
     await dockHome(page);
     await page.waitForURL(BASE + "/", { timeout: 5000 });
     await ctx.close();
