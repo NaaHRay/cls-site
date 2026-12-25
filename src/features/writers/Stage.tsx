@@ -1,7 +1,7 @@
 // A tall section with a sticky stage. One ScrollTrigger turns the scroll into P (0..1) and scene.ts
 // draws everything from P. Reduced motion: no tall track, Previous / Next step through the spreads.
 import { useEffect, useRef, useState } from "react";
-import { holdDuringFlight } from "@/components/fly/hold";
+import { holdDuringFlight, landed } from "@/components/fly/hold";
 import { useGsap } from "@/lib/gsap";
 import { lenis } from "@/lib/smooth";
 import { pAt, SPREADS } from "./timeline";
@@ -41,7 +41,7 @@ export default function Stage({ projects, covered, onFail }: { projects: Project
   useEffect(() => {
     let dead = false;
     let cleanup = () => {};
-    fontsReady().then(() => {
+    Promise.all([fontsReady(), rest.current.covered && landed()]).then(() => {
       if (dead || !holder.current || !stage.current) return;
       // A fresh canvas per mount: after forceContextLoss() the old one would hand back a dead context.
       const canvas = document.createElement("canvas");
