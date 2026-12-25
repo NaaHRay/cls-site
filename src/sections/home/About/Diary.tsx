@@ -1,3 +1,4 @@
+import Skeleton from "@/components/Skeleton";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 // Below the hero, so each layout loads on its own after first paint (only the one in use is fetched).
@@ -42,7 +43,7 @@ export default function Diary() {
     <>
       <SkipDiary />
       {/* the fallback holds the stage's height so nothing below jumps when the layout arrives */}
-      <Suspense fallback={<section id="about" className={mode === "stage" ? "h-[1180svh]" : mode === "phone" ? "h-[1640svh]" : "min-h-[100svh]"} />}>
+      <Suspense fallback={<section id="about" className={mode === "stage" ? "h-[1180svh]" : mode === "phone" ? "h-[1640svh]" : "min-h-[100svh]"}><div className="sticky top-0 h-[100svh]"><Skeleton path="diary" /></div></section>}>
         {/* keyed: crossing 768px builds the scene afresh, since the pages themselves are laid out differently */}
         {mode === "still" ? <StackedDiary /> : <DiaryStage key={mode} phone={mode === "phone"} />}
       </Suspense>

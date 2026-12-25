@@ -4,7 +4,8 @@
 // Reduced motion: the finished frame, no playback.
 import { useEffect, useRef, useState } from "react";
 import IntroCurtain from "@/components/IntroCurtain";
-import { holdDuringFlight } from "@/components/fly/hold";
+import { firstFrameNeeds, holdDuringFlight } from "@/components/fly/hold";
+import Skeleton from "@/components/Skeleton";
 import { createPinboard, FPS, FRAMES } from "./pinboard";
 
 const fontsReady = () =>
@@ -13,6 +14,7 @@ const fontsReady = () =>
 export default function Intro({ onCoverChange }: { onCoverChange: (covered: boolean) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [done, setDone] = useState(false);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let dead = false;
@@ -20,7 +22,7 @@ export default function Intro({ onCoverChange }: { onCoverChange: (covered: bool
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const plate = new Image();
     plate.src = "/writers/wall.webp";
-    Promise.all([plate.decode().catch(() => undefined), fontsReady()]).then(() => {
+    firstFrameNeeds(Promise.all([plate.decode().catch(() => undefined), fontsReady()]).then(() => {
       const canvas = ref.current;
       if (dead || !canvas) return;
       const board = createPinboard(canvas, plate);
@@ -42,6 +44,7 @@ export default function Intro({ onCoverChange }: { onCoverChange: (covered: bool
         raf = requestAnimationFrame(tick);
       };
       board.draw(f);
+      setReady(true);
       if (reduced) setDone(true);
       // dev only: pin the clip to one frame for screenshots
       if (import.meta.env.DEV) (window as unknown as { __pb?: (n: number) => void }).__pb = (n) => ((cancelAnimationFrame(raf), (raf = 0), (f = n)), board.draw(n));
@@ -65,7 +68,7 @@ export default function Intro({ onCoverChange }: { onCoverChange: (covered: bool
         io.disconnect();
         ro.disconnect();
       };
-    });
+    }));
     return () => {
       dead = true;
       cleanup();
@@ -77,6 +80,7 @@ export default function Intro({ onCoverChange }: { onCoverChange: (covered: bool
     <section aria-label="Writers' Guild" className="relative h-full overflow-hidden bg-[#26231c]">
       <h1 className="sr-only">Writers' Guild</h1>
       <canvas ref={ref} aria-hidden="true" className="absolute inset-0 h-full w-full" />
+      <Skeleton path="/sub-clubs/writers-guild" gone={ready} />
       <p className={`t-caption pointer-events-none absolute bottom-[48px] left-1/2 -translate-x-1/2 text-ink-black/60 transition-opacity duration-700 max-md:bottom-10 ${done ? "opacity-100" : "opacity-0"}`}>
         Scroll to fly through
       </p>
