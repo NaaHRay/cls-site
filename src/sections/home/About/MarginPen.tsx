@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
-// The ink line down the left margin of the stacked layouts (phone and reduced motion): the same blue pen
-// line as the 3D diary, run vertically. It fills its parent (which must be `relative`).
+// The thread down the left margin of the stacked layout (reduced motion): the same red thread as the 3D diary, run
+// vertically. It fills its parent (which must be `relative`).
 //   draw="scroll": drawn as you scroll down the section, with a dot at its tip (phones)
 //   draw="full":   shown fully drawn and still (reduced motion)
 // Decoration only. The path is a gentle hand-drawn wobble, rebuilt when the section's height changes.
@@ -53,9 +53,9 @@ export default function MarginPen({ draw }: { draw: "scroll" | "full" }) {
   }, [draw]);
 
   return (
-    <svg ref={svg} aria-hidden="true" className="absolute left-0 top-0 h-full w-[24px] pointer-events-none overflow-visible">
-      <path ref={path} fill="none" stroke="var(--leaf)" strokeWidth="3" strokeLinecap="round" />
-      <circle ref={head} r="6" fill="var(--leaf)" opacity="0" />
+    <svg ref={svg} aria-hidden="true" className="absolute left-0 max-md:-left-[7px] top-0 h-full w-[24px] pointer-events-none overflow-visible">
+      <path ref={path} fill="none" stroke="var(--rose)" strokeWidth="3" strokeLinecap="round" />
+      <circle ref={head} r="6" fill="var(--rose)" opacity="0" />
     </svg>
   );
 }
