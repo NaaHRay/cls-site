@@ -18,7 +18,9 @@
 }
 
 .hud {
-  position: absolute;
+  position: fixed;
+  z-index: 1002;
+  pointer-events: none;
   left: 0;
   right: 0;
   bottom: 0;
@@ -32,7 +34,14 @@
   font: 500 12px Montserrat, system-ui, sans-serif;
   letter-spacing: 0.3em;
   text-transform: uppercase;
-  transform: translateY(100%); /* moved with the tilt by the provider */
+  transform: translateY(100%);
+  visibility: hidden;
+  transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s 0.45s;
+}
+.hud[data-on="true"] {
+  transform: none;
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 .list {
@@ -46,6 +55,11 @@
   font: 500 11px Montserrat, system-ui, sans-serif;
   line-height: 2.1;
   color: rgba(245, 241, 234, 0.45);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.list[data-on="true"] {
+  opacity: 1;
 }
 .list li {
   display: flex;
@@ -65,4 +79,8 @@
   width: 14px;
   border-radius: 3px;
   background: #c8283c;
+}
+/* phones: the wheel fills the screen, and the bar already names the page */
+@media (max-width: 767px) {
+  .list { display: none; }
 }
