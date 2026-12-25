@@ -76,7 +76,8 @@
 .diary-paper, .diary-strip { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; }
 .diary-paper { visibility: hidden; }
 .diary-strip { will-change: transform; }
-.diary-window, .diary-dusk { position: absolute; top: 0; height: 100%; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.diary-cut { position: absolute; inset: 0; overflow: hidden; }
+.diary-window, .diary-dusk { position: absolute; top: 0; height: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .diary-dusk { opacity: 0.004; will-change: opacity; transform: translateZ(0.2px); }
 .diary-paper .diary-spine-card { display: none; }
 /* before and after its turn: flat under the real page, both sides drawn, so it is painted by the time it moves */

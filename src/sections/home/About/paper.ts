@@ -106,11 +106,16 @@ function cut(face: HTMLElement, back: boolean, n: number): [HTMLElement, Strip[]
     box.className = "diary-strip";
     box.style.transformOrigin = `${X((t0 + b0) / 2)}px 50%`;
     const left = Math.min(X(t0), X(b0), X(t1), X(b1)) - 2, width = Math.max(X(t0), X(b0), X(t1), X(b1)) + 2 - left;
+    // The slanted cut is on a child, so it is painted into the layer. On the layer itself, Chrome would keep a mask as big
+    // as the strip for each one, run out of graphics memory and leave pieces of the book out of a frame.
     const make = (cls: string, end0: number, end1: number) => {
-      const e = document.createElement("div");
+      const e = document.createElement("div"), inner = document.createElement("div");
       e.className = cls;
+      inner.className = "diary-cut";
       const pts = [[t0, 0], [end0, 0], [end1, h], [b0, h]].map(([x, y]) => `${(X(x) - left).toFixed(1)}px ${y}px`);
-      Object.assign(e.style, { left: `${left}px`, width: `${width}px`, clipPath: `polygon(${pts.join(",")})` });
+      Object.assign(e.style, { left: `${left}px`, width: `${width}px` });
+      inner.style.clipPath = `polygon(${pts.join(",")})`;
+      e.append(inner);
       box.append(e);
       return e;
     };
@@ -118,14 +123,14 @@ function cut(face: HTMLElement, back: boolean, n: number): [HTMLElement, Strip[]
     const win = make("diary-window", t1 + o, b1 + o);
     const part = k === n - 1 ? copy : (copy.cloneNode(true) as HTMLElement);
     part.style.left = `${-left}px`;
-    win.append(part);
+    win.firstElementChild!.append(part);
     // The strip's shade runs evenly from what it is at one hinge to what it is at the next, so the sheet looks round,
     // not faceted: two ramps, one dark at each hinge, each with its own opacity.
     const e0 = Math.min(t1, w), e1 = Math.min(b1, w);
     const from = X((t0 + b0) / 2) - left, to = X((e0 + e1) / 2) - left;
     const dusk = [[from, to], [to, from]].map(([a, b]) => {
       const e = make("diary-dusk", e0, e1);
-      e.style.backgroundImage = `linear-gradient(${b > a ? "to right" : "to left"}, rgb(38 22 8) ${a < b ? a : width - a}px, transparent ${a < b ? b : width - b}px)`;
+      (e.firstElementChild as HTMLElement).style.backgroundImage = `linear-gradient(${b > a ? "to right" : "to left"}, rgb(38 22 8) ${a < b ? a : width - a}px, transparent ${a < b ? b : width - b}px)`;
       return e;
     });
     strips.push({ box, axis: `${((back ? -1 : 1) * (t0 - b0) * -1 / h).toFixed(4)},1,0`, dusk });
