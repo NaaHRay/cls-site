@@ -82,7 +82,9 @@
 .diary-paper .diary-spine-card { display: none; }
 /* before and after its turn: flat under the real page, both sides drawn, so it is painted by the time it moves */
 [data-warm="away"]:not([data-bending]), [data-warm="away"]:not([data-bending]) :is(.diary-window, .diary-dusk) { backface-visibility: visible !important; -webkit-backface-visibility: visible !important; }
-[data-warm="away"]:not([data-bending]) > :not(.diary-paper) { visibility: hidden; }
+/* (see-through, not hidden: Tab must still find the links on it) */
+[data-warm="away"]:not([data-bending]) > :not(.diary-paper) { opacity: 0; }
+[data-warm="away"]:not([data-bending]) > :not(.diary-paper) * { pointer-events: none !important; }
 [data-warm]:not([data-bending]) > .diary-paper { visibility: visible; z-index: -1; clip-path: inset(0); }
 [data-bending] { transform-style: preserve-3d; }
 [data-bending] > .diary-paper { visibility: visible; }
