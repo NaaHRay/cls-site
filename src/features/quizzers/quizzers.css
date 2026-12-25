@@ -69,16 +69,6 @@
   outline-offset: 4px;
 }
 
-/* The Quizzers page follows the site theme; only the title and Back carry the retro accents. */
-.qz-back {
-  display: inline-block;
-  margin-top: 16px;
-  padding: 6px 0;
-}
-.qz-back:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
 /* The promo intro, on a full-screen IntroCurtain. The canvas fills it; QuizzersPromo fits the 960x540 stage
    whole inside and runs each scene's background out to the edges, so nothing is cropped at any size. */
 .qz-promo { background: #121110; }
@@ -86,16 +76,6 @@
   display: block;
   width: 100%;
   height: 100%;
-}
-
-.qz-about-title {
-  margin: 0;
-  font-family: var(--font-handlee);
-  font-size: clamp(2.5rem, 9vw, 6rem);
-  line-height: 1;
-  /* Red reads on both the ivory and the black ground (yellow fails on ivory). */
-  color: var(--qz-red);
-  text-shadow: 0.05em 0.05em 0 var(--qz-yellow);
 }
 
 /* Edge darkening: depth without filters. */
@@ -179,16 +159,3 @@
   .qz-grain { animation: none; }
 }
 /* The promo's sound toggle, as authored: amber-edged, bottom right of the curtain. */
-.qz-sound {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  padding: 7px 14px;
-  border: 1px solid #E3A83A;
-  border-radius: 8px;
-  background: #262420;
-  color: #efe6d2;
-  font: 500 13px system-ui, sans-serif;
-  cursor: pointer;
-}
-.qz-sound:focus-visible { outline: 2px solid #E3A83A; outline-offset: 2px; }

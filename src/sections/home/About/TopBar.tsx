@@ -43,15 +43,15 @@ const TopBar = forwardRef<TopBarHandle>(function TopBar(_, ref) {
       ref={bar}
       aria-hidden="true"
       data-visible="false"
-      className="diary-topbar absolute top-0 inset-x-0 z-[20] flex items-stretch h-[48px] bg-ground border-b border-line font-antic-slab"
+      className="diary-topbar absolute top-0 inset-x-0 z-[20] flex max-md:hidden items-stretch h-[48px] bg-ground border-b border-line font-antic-slab"
     >
-      <span data-theme="dark" className="flex items-center px-5 bg-ground-feature text-ink-on-feature t-label shrink-0 max-md:hidden">
+      <span data-theme="dark" className="flex items-center px-5 bg-ground-feature text-ink-on-feature t-label shrink-0">
         Crescent Literary Society
       </span>
       <span className="flex-1 flex items-center justify-center px-4 min-w-0">
         <span ref={line} className="t-body-sm text-ink truncate" />
       </span>
-      <span className="relative flex items-center px-5 w-[260px] max-md:w-[150px] shrink-0 border-l border-line overflow-hidden">
+      <span className="relative flex items-center px-5 w-[260px] shrink-0 border-l border-line overflow-hidden">
         <span ref={fill} className="absolute inset-0 bg-leaf origin-left" style={{ transform: "scaleX(0)", opacity: 0.18 }} />
         <span ref={count} className="relative t-meta text-ink tabular-nums">{P.progress(0)}</span>
       </span>

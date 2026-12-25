@@ -10,7 +10,7 @@ import { createPinboard, FPS, FRAMES } from "./pinboard";
 const fontsReady = () =>
   Promise.race([document.fonts.load('700 100px "Barlow Semi Condensed"'), new Promise((r) => setTimeout(r, 1500))]).catch(() => undefined);
 
-export default function Intro() {
+export default function Intro({ onCoverChange }: { onCoverChange: (covered: boolean) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [done, setDone] = useState(false);
 
@@ -73,7 +73,7 @@ export default function Intro() {
   }, []);
 
   return (
-    <IntroCurtain done={done}>
+    <IntroCurtain done={done} onCoverChange={onCoverChange}>
     <section aria-label="Writers' Guild" className="relative h-full overflow-hidden bg-[#26231c]">
       <h1 className="sr-only">Writers' Guild</h1>
       <canvas ref={ref} aria-hidden="true" className="absolute inset-0 h-full w-full" />

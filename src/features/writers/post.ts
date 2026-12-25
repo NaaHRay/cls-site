@@ -38,13 +38,13 @@ const fragmentShader = /* glsl */ `
     gl_FragColor.rgb += (hash(vUv * uRes + uTime) - 0.5) * 0.012; // faint grain, after sRGB so the darks stay clean
   }`;
 
-export function makePost(camera: THREE.PerspectiveCamera, mobile: boolean) {
-  const rt = new THREE.WebGLRenderTarget(1, 1, { samples: mobile ? 0 : 4 });
+export function makePost(camera: THREE.PerspectiveCamera, light: boolean) {
+  const rt = new THREE.WebGLRenderTarget(1, 1, { samples: light ? 0 : 4 });
   rt.depthTexture = new THREE.DepthTexture(1, 1);
   const material = new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
-    defines: { SAMPLES: mobile ? 12 : 28, FOG_NEAR: FOG[0].toFixed(1), FOG_FAR: FOG[1].toFixed(1) },
+    defines: { SAMPLES: light ? 12 : 28, FOG_NEAR: FOG[0].toFixed(1), FOG_FAR: FOG[1].toFixed(1) },
     depthTest: false,
     uniforms: {
       tColor: { value: rt.texture },

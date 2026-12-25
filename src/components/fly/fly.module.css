@@ -1,8 +1,8 @@
-/* The flythrough's layers. Above everything on the site (the header is z-100, fly-outs z-300). */
+/* The flythrough's layers. Above everything on the site (the header is z-100, fly-outs z-300, a club's intro curtain z-1000). */
 .stage {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: 1001;
   pointer-events: none;
   visibility: hidden;
 }

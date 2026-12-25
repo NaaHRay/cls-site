@@ -2,7 +2,7 @@
 // leaves and roses; a space cuts the stems. Drawing and motion are kept as close to the original as the hero
 // needs. Left out: other gardeners (live), butterflies, poster mode, exports, backspace/enter, typing from the keyboard.
 // The boundary is typed: see mountGarden.
-import { canvasDpr } from "@/lib/device";
+import { canvasDpr, lowPower } from "@/lib/device";
 
 export type GardenColors = { red: string; blue: string; line: string; text: string; vein: string };
 type Opts = {
@@ -427,7 +427,9 @@ class Garden {
     }
   }
   frame() {
-    const now = performance.now(), dt = Math.min(64, now - (this.lt || now)); this.lt = now;
+    const now = performance.now();
+    if (now - (this.lt || 0) < (lowPower ? 30 : 14)) return; // a 120 Hz screen doesn't need 120 drawings a second
+    const dt = Math.min(64, now - (this.lt || now)); this.lt = now;
     if (!this.visible || !this.W) return;
     const k = 1 - Math.exp(-dt / 80);
     this.Sd += (this.St - this.Sd) * k;
@@ -498,8 +500,10 @@ export function mountGarden(canvas: HTMLCanvasElement, o: Opts): { destroy: () =
 
   if (!o.reduced) {
     const move = (e: PointerEvent) => {
+      if (!G.visible) return;
       const r = canvas.getBoundingClientRect();
       const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (!inside && G.mx == null) return; // nothing here is leaning
       if (inside) { G.mx = e.clientX - r.left; G.my = e.clientY - r.top; } else G.mx = null;
       G.hot = performance.now() + 1500; // full frame rate while the roses lean and settle
     };

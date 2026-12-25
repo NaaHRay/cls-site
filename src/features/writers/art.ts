@@ -47,7 +47,7 @@ const paper: Draw = (g, w, h) => {
 };
 
 /** Splits text into at most maxLines lines that fit maxWidth; cut text ends with an ellipsis. */
-export function wrapText(g: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number) {
+function wrapText(g: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number) {
   const out: string[] = [];
   for (const para of text.split("\n")) {
     let line = "";
@@ -100,7 +100,7 @@ export const titlePage = (p: Project) =>
   });
 
 /** Left half of an edition: title and credit. */
-export const editionLeft = (e: Edition, page: number) =>
+const editionLeft = (e: Edition, page: number) =>
   tex((g, w, h) => {
     paper(g, w, h);
     g.fillStyle = INK;
@@ -113,7 +113,7 @@ export const editionLeft = (e: Edition, page: number) =>
   });
 
 /** Right half of an edition: the body, cut at 14 lines. */
-export const editionRight = (e: Edition, page: number) =>
+const editionRight = (e: Edition, page: number) =>
   tex((g, w, h) => {
     paper(g, w, h);
     g.fillStyle = INK;

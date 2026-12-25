@@ -8,7 +8,7 @@
 //
 // Sections: 1 inputs and colours · 2 issues to BOOKS · 3 patch helpers · 4 page head and design-system
 // CSS · 5 visible copy and the static catalogue · 6 lettering · 7 the books (data, covers, pose, light)
-// · 8 inside pages · 9 back cover · 10 interface wording · 11 the reader · 12 write.
+// · 8 inside pages · 9 back cover · 10 interface wording · 11 the reader · 12 performance · 13 write.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 
 // ==== 1. Inputs and colours ==========================================================================
@@ -226,6 +226,90 @@ const DS_CSS = `
       font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; text-decoration: none;
     }
     #cls-read { margin: 16px 0 24px; }
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    @media (hover: none) { /* a tapped button must not stay lit */
+      .text-button:hover, .round-button:hover, .close-button:hover, .page-button:not(:disabled):hover {
+        color: var(--ink); background: transparent; transform: none;
+      }
+    }
+    /* Desktop: whole titles, and an opened issue's page buttons in view without scrolling its panel. */
+    @media (min-width: 821px) and (min-height: 501px) {
+      .selection__title { line-height: 1.1; white-space: normal; overflow: visible; }
+      .detail-panel { top: 53%; max-height: 88%; padding-top: 20px; padding-bottom: 20px; }
+      .detail-title { max-width: none; padding-right: 52px; font-size: clamp(2rem, 3.3vw, 3.6rem); line-height: 1.08; }
+      .detail-deck { margin-top: 14px; }
+      .meta-list { margin-top: 18px; padding-top: 16px; gap: 12px 24px; }
+      .page-navigation { margin-top: 16px; padding-top: 14px; }
+      .detail-controls { margin-top: 14px; padding-top: 14px; }
+    }
+    @media (min-width: 821px) and (min-height: 501px) and (max-height: 780px) { /* short laptop screens: controls before the facts */
+      .detail-panel { display: flex; flex-direction: column; }
+      .detail-panel > * { flex: none; }
+      .detail-panel > #cls-read { align-self: flex-start; }
+      .meta-list { order: 1; }
+    }
+    /* Upright phones: whole titles, 44px touch targets, and the open issue's details on a solid sheet under the book. */
+    @media (max-width: 560px) {
+      .editorial-header { top: 16px; right: 16px; left: 16px; }
+      .editorial-identity span { display: none; }
+      .editorial-identity strong { font-size: 20px; }
+      .editorial-index span:first-child { white-space: nowrap; }
+      .browse-ui { right: 16px; bottom: 16px; left: 16px; }
+      .selection { align-items: baseline; }
+      .selection__title { font-size: 28px; line-height: 1.15; white-space: normal; overflow: visible; }
+      .round-button, .close-button, .page-button { width: 44px; height: 44px; }
+      .text-button { min-height: 44px; }
+      .marker { width: 26px; height: 44px; }
+      .detail-panel {
+        right: 0; bottom: 0; left: 0; max-height: 50%; padding: 20px 16px 24px;
+        border-top: 1px solid var(--rule); background: var(--paper);
+      }
+      .mode-detail .editorial-header { opacity: 0; }
+      .mode-detail .detail-panel { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+      .detail-panel > * { flex: 0 0 100%; }
+      .detail-panel > .close-button, .detail-panel > #cls-read, .detail-panel > .detail-controls { flex: 0 0 auto; margin: 0; }
+      #cls-read { padding: 0 14px; }
+      .detail-buttons { gap: 12px; }
+      .page-navigation { order: 1; margin-top: 12px; padding-top: 12px; grid-template-columns: 44px minmax(0, 1fr) 44px; }
+      .detail-title { max-width: none; padding-right: 52px; font-size: 30px; }
+      .detail-deck { margin: 10px 0 12px; }
+      .cls-reader { padding: 20px; }
+      .cls-reader .cls-reader__meta { font-size: 13px; }
+      .cls-reader h2 { font-size: 34px; }
+      .cls-reader h3 { margin-top: 36px; font-size: 27px; }
+    }
+    @media (max-width: 380px) { #reset-view { display: none; } } /* no room beside "Close book"; closing the issue resets it too */
+    @media (max-width: 560px) and (max-height: 640px) { /* small phones: the controls come before the blurb */
+      .selection__title, .detail-title { font-size: 24px; }
+      .detail-panel { padding-top: 14px; }
+      .detail-title { margin-top: 4px; }
+      .detail-panel > #cls-read, .detail-panel > .detail-controls { margin-top: 8px; }
+      .page-navigation { margin-top: 8px; padding-top: 8px; }
+      .detail-deck { order: 2; }
+    }
+    @media (min-width: 561px) and (max-height: 500px) { /* phones on their side */
+      .editorial-header { top: 12px; right: 20px; left: 20px; }
+      .editorial-identity span { font-size: 12px; }
+      .cls-reader .cls-reader__meta { font-size: 13px; }
+      #palette-label, .browse-ui .microcopy, .selection__note, .detail-panel .microcopy { display: none; }
+      .browse-ui { right: 20px; bottom: 10px; left: 20px; }
+      .selection__title { font-size: 22px; line-height: 1.15; white-space: normal; }
+      .round-button, .close-button, .page-button { width: 44px; height: 44px; }
+      .text-button { min-height: 44px; }
+      .marker { height: 44px; }
+      .mode-detail .editorial-header { opacity: 0; }
+      .browse-ui { grid-template-columns: minmax(0, 1fr) auto auto; }
+      .selection { grid-column: auto; }
+      .detail-panel, .mode-detail .detail-panel {
+        top: 50%; right: 20px; bottom: auto; left: auto; width: 46%; max-height: calc(100% - 16px); transform: translateY(-50%);
+      }
+      .detail-title { padding-right: 52px; max-width: none; font-size: 24px; }
+      .detail-deck { margin: 6px 0 0; font-size: 14px; }
+      .meta-list { display: none; }
+      #cls-read { margin: 8px 0; }
+      .page-navigation { margin-top: 0; padding-top: 8px; grid-template-columns: 44px minmax(0, 1fr) 44px; }
+      .detail-controls { margin-top: 4px; }
+    }
   </style>
   <script type="importmap">`;
 once("ds stylesheet", '\n  <script type="importmap">', DS_CSS);
@@ -570,7 +654,70 @@ once("reader script", "\n    initialize().catch(() => {", `
 
     initialize().catch(() => {`);
 
-// ==== 12. Write =======================================================================================
+// ==== 12. Performance ==================================================================================
+
+// Shaders compile in the background while the loading screen shows; checking them for errors would block the page
+// for seconds on slow machines. The site marks weak machines on <html> (src/lib/device.ts).
+once("shader checks", "      renderer.outputColorSpace = THREE.SRGBColorSpace;\n", `      renderer.debug.checkShaderErrors = false;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+`);
+once("background compile", "      renderer.render(scene, camera);\n      loading.hidden = true;", `      // One pass for see-through two-sided materials: two passes set each one up again twice in every frame.
+      scene.traverse((object) => [object.material].flat().forEach((m) => m && (m.forceSinglePass = true)));
+      await renderer.compileAsync(scene, camera);
+      renderer.render(scene, camera);
+      loading.hidden = true;`);
+once("low power flag", "    let suspended = false;\n", `    let suspended = false;
+    const lowPower = window.parent.document.documentElement.hasAttribute("data-lowpower");
+    let offscreen = false; // scrolled out of view: no drawing
+    new IntersectionObserver(([entry]) => {
+      offscreen = !entry.isIntersecting;
+      if (!offscreen && renderer && scene) requestFrame();
+    }).observe(canvas);
+`);
+once("pixel ratio", "Math.min(window.devicePixelRatio || 1, viewWidth < 820 ? 1.5 : 2)", "lowPower ? 1 : Math.min(window.devicePixelRatio || 1, 1.5)");
+once("shadow size", "key.shadow.mapSize.set(2048, 2048);", "key.shadow.mapSize.setScalar(lowPower ? 1024 : 2048);");
+once("no frames off screen", "if (!rafId && !suspended) {", "if (!rafId && !suspended && !offscreen) {");
+// The shelf at rest only drifts a hair: 30 fps. Anything moving: 60, whatever the screen's rate.
+once("frame rate", "      rafId = 0;\n      const delta = Math.min((time - lastTime) / 1000, 0.05);", `      rafId = 0;
+      const resting = mode === "hero" && hoveredIndex < 0 && !pointerDirty && Math.abs(position - targetPosition) < 0.0005;
+      if (time - lastTime < (resting ? 30 : 14)) {
+        requestFrame();
+        return;
+      }
+      const delta = Math.min((time - lastTime) / 1000, 0.05);`);
+
+// ==== 12b. Phones =======================================================================================
+
+// Upright phones: a closer, centred shelf, and the opened issue held in the upper half, above its details.
+once("phone framing", "      inspectCameraTarget.copy(inspectPosition);\n", `      inspectCameraTarget.copy(inspectPosition);
+      if (viewWidth <= 560 && viewHeight > viewWidth) {
+        shelfCameraPosition.set(0, 1.72, 7.5);
+        shelfCameraTarget.set(0, 1.27, 0);
+        inspectCameraPosition.y -= 0.8;
+        inspectCameraTarget.y -= 0.8;
+      }
+`);
+
+// Phones on their side take the wide layout: the book beside its details.
+once("sideways targets", "const narrow = viewWidth < 820;", "const narrow = viewWidth < 820 && viewHeight > 500;");
+once("sideways book", "if (!activeBook || viewWidth < 820) return 0.82;", "if (!activeBook || (viewWidth < 820 && viewHeight > 500)) return 0.82;");
+// Phones: an open book is twice as wide, so the view draws back and centres the whole spread.
+once("phone spread", "      renderer.render(scene, camera);\n\n      const shelfMoving", `      const upright = viewWidth <= 560 && viewHeight > viewWidth;
+      if (upright || (viewWidth < 820 && viewHeight <= 500)) {
+        const open = mode === "detail" ? getDetailOpenAmount() : 0;
+        phoneSpread = reducedMotion ? open : damp(phoneSpread, open, 7, delta);
+        camera.zoom = 1 - 0.2 * phoneSpread;
+        if (upright) currentViewOffsetX = -0.23 * viewWidth * phoneSpread;
+        else if (mode === "detail") currentViewOffsetX = detailViewOffsetX - 0.06 * viewWidth * phoneSpread;
+        applyDetailViewOffset();
+        camera.updateProjectionMatrix();
+      }
+      renderer.render(scene, camera);
+
+      const shelfMoving`);
+once("phone spread state", "    let currentViewOffsetX = 0;\n", "    let currentViewOffsetX = 0;\n    let phoneSpread = 0;\n");
+
+// ==== 13. Write =======================================================================================
 
 mkdirSync(new URL("public/landing-pages/", root), { recursive: true });
 writeFileSync(OUT, html);

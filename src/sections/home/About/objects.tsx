@@ -19,7 +19,7 @@ function rand(seed: number) {
 }
 
 /** A rectangle drawn by hand: each side bows a little and the stroke overshoots its start. */
-export function handRect(w: number, h: number, seed: number, wobble = 7) {
+function handRect(w: number, h: number, seed: number, wobble = 7) {
   const r = rand(seed);
   const j = () => (r() - 0.5) * wobble;
   const c = [
@@ -56,7 +56,7 @@ const at = (x: number, y: number, rot = 0, extra?: CSSProperties): CSSProperties
 });
 
 /** A strip of tape. On paper it is the paper's inset grey with a hairline edge. */
-export function Tape({ x, y, w = 150, rot = -6 }: { x: number; y: number; w?: number; rot?: number }) {
+function Tape({ x, y, w = 150, rot = -6 }: { x: number; y: number; w?: number; rot?: number }) {
   return <span aria-hidden="true" className="bg-ground-inset border border-line" style={at(x, y, rot, { width: w, height: 44, opacity: 0.92 })} />;
 }
 
@@ -72,9 +72,9 @@ export function HangTag({ x, y }: { x: number; y: number }) {
         style={{ top: y, transform: "rotate(6deg)", clipPath: "polygon(18% 0, 82% 0, 100% 12%, 100% 100%, 0 100%, 0 12%)" }}
       >
         <span aria-hidden="true" className="absolute left-1/2 top-[24px] -translate-x-1/2 w-[22px] h-[22px] rounded-pill border-[3px] border-line-strong" />
-        <p className="font-antic-slab text-[20px] tracking-[0.12em] uppercase text-ink-muted">{P.evolution.tag.label}</p>
+        <p className="font-antic-slab text-[20px] max-md:text-[30px] tracking-[0.12em] uppercase text-ink-muted">{P.evolution.tag.label}</p>
         <p className="font-antic-slab text-[72px] leading-none text-rose mt-[12px] whitespace-nowrap">{P.evolution.tag.count}</p>
-        <p className="font-antic-slab text-[22px] tracking-[0.12em] uppercase text-ink mt-[16px]">{P.evolution.tag.what}</p>
+        <p className="font-antic-slab text-[22px] max-md:text-[32px] tracking-[0.12em] uppercase text-ink mt-[16px]">{P.evolution.tag.what}</p>
       </div>
     </div>
   );
@@ -100,8 +100,8 @@ export function StatBox({ i, x, y, w = 400, h = 270 }: { i: number; x: number; y
         )}
       </svg>
       <p className={`relative font-antic-slab text-[72px] leading-none ${look.text}`}>{s.n}</p>
-      <p className={`relative font-antic-slab text-[20px] tracking-[0.12em] uppercase mt-[12px] ${look.text}`}>{s.label}</p>
-      <p className={`relative font-handlee text-[28px] mt-[20px] text-right ${look.text}`}>{s.note}</p>
+      <p className={`relative font-antic-slab text-[20px] max-md:text-[31px] tracking-[0.12em] uppercase mt-[12px] ${look.text}`}>{s.label}</p>
+      <p className={`relative font-handlee text-[28px] max-md:text-[36px] mt-[20px] max-md:mt-[8px] text-right ${look.text}`}>{s.note}</p>
     </div>
   );
 }
@@ -123,15 +123,15 @@ export function Stamp({ x, y, children }: { x: number; y: number; children: Reac
 export function Polaroid({ x, y, rot, i }: { x: number; y: number; rot: number; i: number }) {
   const p = P.events.polaroids[i];
   return (
-    <figure className="bg-ground-raised border border-line p-[20px] pb-[24px] w-[400px]" style={at(x, y, rot)} {...near("polas")}>
+    <figure className="bg-ground-raised border border-line p-[20px] pb-[24px] w-[400px] max-md:w-[520px]" style={at(x, y, rot)} {...near("polas")}>
       <div aria-hidden="true" className="aspect-[5/4] bg-ground-inset" />
       <figcaption className="mt-[16px] flex items-center justify-between gap-[16px]">
-        <span className="font-antic-slab text-[24px] tracking-[0.08em] uppercase text-ink">{p.caption}</span>
-        <span className="scale-[1.6] origin-right">
+        <span className="font-antic-slab text-[24px] max-md:text-[34px] tracking-[0.08em] uppercase text-ink">{p.caption}</span>
+        <span className="scale-[1.6] max-md:scale-[2.3] origin-right">
           <Tag>{p.tag}</Tag>
         </span>
       </figcaption>
-      <p className="font-handlee text-[26px] text-ink-muted mt-[8px]">{p.note}</p>
+      <p className="font-handlee text-[26px] max-md:text-[36px] text-ink-muted mt-[8px]">{p.note}</p>
       <Tape x={130} y={-22} rot={i ? 4 : -5} />
     </figure>
   );
@@ -148,7 +148,7 @@ const TYPE_MS = 38; // per character
  * text for screen readers from the start; reduced motion shows it finished. Tapping the sheet opens
  * the whole piece.
  */
-export function TornStack({ x, y, active }: { x: number; y: number; active: boolean }) {
+export function TornStack({ x, y, w = 720, active }: { x: number; y: number; w?: number; active: boolean }) {
   const still = useReducedMotion();
   const [typed, setTyped] = useState(false);
   const mark = useRef<TextHighlighterRef>(null);
@@ -173,11 +173,11 @@ export function TornStack({ x, y, active }: { x: number; y: number; active: bool
     </>
   );
   return (
-    <div style={at(x, y, 0, { width: 720, height: 780 })} {...near("torn")}>
+    <div style={at(x, y, 0, { width: w, height: 780 })} {...near("torn")}>
       <div className={sheet} style={{ transform: "translate(34px, 30px) rotate(3deg)", clipPath: tornEdges(3, true, true) }} />
       <div className={sheet} style={{ transform: "translate(16px, 14px) rotate(-2deg)", clipPath: tornEdges(5, true, false) }} />
       <article
-        className={`${sheet} px-[64px] py-[64px] cursor-pointer`}
+        className={`${sheet} px-[64px] max-md:px-[52px] py-[64px] cursor-pointer`}
         style={{ clipPath: tornEdges(9, true, false) }}
         onClick={openPiece}
         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPiece(); } }}
@@ -188,7 +188,7 @@ export function TornStack({ x, y, active }: { x: number; y: number; active: bool
         data-beat="5"
       >
         <h3 className="font-handlee text-[52px] leading-[1.15]">{P.writing.title}</h3>
-        <p className="font-antic-slab text-[30px] leading-[1.6] mt-[32px] min-h-[144px]">
+        <p className="font-antic-slab text-[30px] max-md:text-[36px] leading-[1.6] mt-[32px] min-h-[144px] max-md:min-h-[230px]">
           <span className="sr-only">{LINE}</span>
           <span aria-hidden="true">
             {still || typed ? finished : active ? <Typewriter as="span" text={LINE} speed={TYPE_MS} initialDelay={400} loop={false} cursorClassName="ml-[2px]" /> : null}
@@ -208,28 +208,30 @@ const MotionLink = motion.create(Link);
  * Hover or keyboard focus pulls a tab out and reveals its one line; a click goes to the club.
  */
 export const TAB_Y = [230, 410, 590, 770];
-export function Tabs() {
+export const PHONE_TAB_Y = [170, 415, 660, 905];
+/** `phone`: the tabs are wide cards that lie mostly on the page, with their lines always showing (no hover there). */
+export function Tabs({ phone }: { phone?: boolean }) {
   const [hot, setHot] = useState(-1);
   return (
     <ul className="absolute" style={{ left: PAGE_EDGE, top: 0 }} data-beat="3" {...near("tabs")}>
       {CLUBS.map((c, i) => (
-        <li key={c.slug} className="absolute" style={{ top: TAB_Y[i], left: 0 }}>
+        <li key={c.slug} className="absolute" style={{ top: (phone ? PHONE_TAB_Y : TAB_Y)[i], left: 0 }}>
           <MotionLink
             to={`/sub-clubs/${c.slug}`}
-            className="block bg-ground-raised border-[1.5px] border-line-strong rounded-r-sm pl-[56px] pr-[24px] py-[16px] w-[360px] h-[150px] overflow-hidden text-ink no-underline"
-            style={{ marginLeft: -120 }}
-            animate={{ x: hot === i ? 36 : 0 }}
+            className="block bg-ground-raised border-[1.5px] border-line-strong rounded-r-sm pl-[56px] pr-[24px] py-[16px] w-[360px] h-[150px] max-md:pl-[40px] max-md:w-[645px] max-md:h-[200px] max-md:flex max-md:flex-col max-md:justify-center overflow-hidden text-ink no-underline"
+            style={{ marginLeft: phone ? -605 : -120 }}
+            animate={{ x: hot === i && !phone ? 36 : 0 }}
             transition={SPRING.hover}
             onPointerEnter={() => setHot(i)}
             onPointerLeave={() => setHot(-1)}
             onFocus={() => setHot(i)}
             onBlur={() => setHot(-1)}
           >
-            <span className="font-handlee text-[34px] block leading-tight">{c.name}</span>
+            <span className="font-handlee text-[34px] max-md:text-[48px] block leading-tight">{c.name}</span>
             <motion.span
-              className="font-antic-slab text-[18px] text-ink-muted block mt-[4px]"
+              className="font-antic-slab text-[18px] max-md:text-[32px] max-md:leading-[1.25] text-ink-muted block mt-[4px]"
               initial={false}
-              animate={{ opacity: hot === i ? 1 : 0, y: hot === i ? 0 : 8 }}
+              animate={{ opacity: phone || hot === i ? 1 : 0, y: phone || hot === i ? 0 : 8 }}
               transition={{ duration: 0.25 }}
             >
               {P.clubs.lines[i]}

@@ -40,9 +40,15 @@ export default function SiteDock() {
     keep();
     const b = el.closest("button")!.getBoundingClientRect(), o = (fly.current?.offsetParent as HTMLElement).getBoundingClientRect();
     setX(b.left + b.width / 2 - o.left);
+    // Touch: lifting the finger must not close the list; the next tap outside the dock does.
+    if ("pointerType" in e && e.pointerType === "touch") {
+      const dock = fly.current!.parentElement!;
+      const out = (t: globalThis.PointerEvent) => { if (!dock.contains(t.target as Node)) { setX(null); removeEventListener("pointerdown", out); } };
+      addEventListener("pointerdown", out);
+    }
   };
   return (
-    <div className="contents" onPointerOver={reveal} onPointerLeave={later} onFocus={reveal} onBlur={(e) => !fly.current?.contains(e.relatedTarget as Node) && later()}>
+    <div className="contents" onPointerOver={reveal} onPointerLeave={(e) => e.pointerType !== "touch" && later()} onFocus={reveal} onBlur={(e) => !fly.current?.contains(e.relatedTarget as Node) && later()}>
       <AnimatedTopDock className="site-dock" items={ITEMS} activeId={active ?? ""} onSelect={(to) => to !== "/sub-clubs" && navigate(to)} />
       <nav ref={fly} aria-label="Sub-clubs" data-open={x !== null} className="animated-top-dock__nav site-dock-fly" style={x === null ? undefined : { left: x }}>
         {CLUBS.map((c) => (

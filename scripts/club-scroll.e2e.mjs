@@ -29,6 +29,18 @@ async function open(path, { width = 1440, height = 900, reduced = false } = {}) 
   return { ctx, page, errors };
 }
 
+/** Scrolls a club's intro curtain away, as a visitor does once it has played (it covers the dock). No curtain: returns at once. */
+async function passIntro(page) {
+  // These pages mount their curtain once their chunk has loaded.
+  if (/writers-guild|debaters|circuit\/about/.test(page.url())) await page.waitForSelector('[class*="_curtain_"]', { state: "attached", timeout: 5000 });
+  const up = () => page.evaluate(() => [...document.querySelectorAll('[class*="_curtain_"]')].some((e) => !e.hidden));
+  for (let i = 0; i < 160 && (await up()); i++) {
+    await page.mouse.wheel(0, 10);
+    await page.waitForTimeout(250);
+  }
+  assert.equal(await up(), false, "the intro curtain leaves on scroll");
+}
+
 async function staticChecks(path, club) {
   for (const width of [375, 768, 1440]) {
     const { ctx, page, errors } = await open(path, { width });
@@ -121,6 +133,7 @@ async function engineChecks(path) {
   for (const [w, h] of [[1440, 700], [1440, 900], [1440, 1200], [375, 812]]) await numeralChecks(path, w, h);
 
   const { ctx, page, errors } = await open(path);
+  await passIntro(page);
   let g = await geo(page);
   const MAX = g.chapters.length * g.HC;
 
@@ -216,9 +229,9 @@ async function engineChecks(path) {
 async function contentChecks(path, club) {
   const { ctx, page, errors } = await open(path);
   const body = await page.locator("body").innerText();
-  // The Writers' Guild page has no info block: the book intro runs straight into the scroll section.
+  // No club page has an info block: the intro runs straight into the scroll section.
   const infoPart = [["identity", club.page.identity], ["areasHeading", club.page.areasHeading], ["first area", club.page.areas[0].area], ["skills", club.page.skills.slice(0, 40)], ["purpose", club.page.purpose]];
-  for (const [k, v] of infoPart) assert.equal(body.includes(v), club !== writers && club !== improv, `${path}: info block ${k} ${club === writers || club === improv ? "removed" : "shown"}`);
+  for (const [k, v] of infoPart) assert.equal(body.includes(v), false, `${path}: info block ${k} removed`);
   if (club.page.subtitle && club.slug !== "order-of-improv") assert.ok(body.includes(club.page.subtitle), `${path}: subtitle`);
   assert.ok(!/Writers Guild|Quizzers Circuit|Quizzer's/.test(body), `${path}: apostrophe spellings`);
   // Each chapter fills its screen: steps, a "so far" list and the "You get" line, all showing without hovering.

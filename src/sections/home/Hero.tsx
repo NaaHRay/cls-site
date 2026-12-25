@@ -58,7 +58,7 @@ export default function Hero() {
   }, []);
 
   return (
-    <section className="relative bg-ground overflow-hidden h-[calc(100svh-72px)] min-h-[640px] max-lg:h-[calc(100svh-64px)] max-md:h-[calc(100svh-56px)] max-md:min-h-[480px]">
+    <section className="relative bg-ground overflow-hidden h-[calc(100svh-72px)] min-h-[640px] max-lg:h-[calc(100svh-64px)] max-md:h-[calc(100svh-56px)] max-md:min-h-[480px] [@media(max-height:500px)]:min-h-0!">
       <h1 className="sr-only">{NAME}</h1>
       <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 w-full h-full" />
       <motion.div

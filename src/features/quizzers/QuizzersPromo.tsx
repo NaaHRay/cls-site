@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { canvasDpr } from "@/lib/device";
 import IntroCurtain from "@/components/IntroCurtain";
+import { holdDuringFlight } from "@/components/fly/hold";
+import { createSound, cuePlayer } from "@/lib/sound";
 
 // Quizzers' Circuit kinetic-typography promo: a 960x540 canvas animation that ends on the wordmark; hovering
 // each letter pops a quiz-genre sticker. The drawing code is the authored script, kept as written; it only
@@ -22,9 +24,14 @@ export default function QuizzersPromo() {
     // is the screen's size, so each scene's background and grain run out to the edges (LW x LH stage units,
     // the stage at ox, oy). Drawn at device resolution, so it stays sharp at any size.
     let LW = W, LH = H, ox = 0, oy = 0, k = 1;
+    // Upright screens: the finished wordmark is drawn larger, to fill the width (Z). Its letters are hit-tested through it.
+    let Z = 1;
+    const TOUCH = matchMedia("(pointer: coarse)").matches;
+    const zoomed = (draw: () => void) => { g.save(); g.translate(W / 2, H / 2); g.scale(Z, Z); g.translate(-W / 2, -H / 2); draw(); g.restore(); };
+    const hint = (col: string, a: number) => { const y = H - (Z > 1 ? 10 : TOUCH ? 48 : 24), s = Z > 1 ? 30 : 22; word(TOUCH ? "TAP THE LETTERS" : "HOVER THE LETTERS", W / 2, y, s, col, { a }); if (TOUCH) word("SWIPE UP TO GO IN", W / 2, y + s * 1.5, s, col, { a }); };
     const fit = () => {
       const r = cv.getBoundingClientRect(), dpr = canvasDpr(2), s = Math.min(r.width / W, r.height / H) || 1;
-      LW = r.width / s; LH = r.height / s; ox = (LW - W) / 2; oy = (LH - H) / 2; k = s * dpr;
+      LW = r.width / s; LH = r.height / s; ox = (LW - W) / 2; oy = (LH - H) / 2; k = s * dpr; Z = LH > LW ? 1.6 : 1;
       cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
     };
     fit();
@@ -98,70 +105,53 @@ export default function QuizzersPromo() {
       else if (t < 11.5) { bg(K); const f1 = wid("FASTEST", 160), f2 = wid("LONGEST", 160); const a = eo(pr(t, 10.25, 0.2)), b = eo(pr(t, 10.45, 0.2)), c = eo(pr(t, 10.75, 0.2)), d = eo(pr(t, 10.95, 0.2));
         word("FASTEST", 100 - (1 - a) * 400, 160, 160, C, { al: "left", bx: -(1 - a) * 150, a: cl(a * 2) }); word("FINGER", 100 + f1 + 20, 190 + (1 - b) * 200, 90, T, { al: "left", a: cl(b * 2) }); word("LONGEST", 100 + (1 - c) * 700, 380, 160, M, { al: "left", bx: (1 - c) * 150, a: cl(c * 2) }); word("MEMORY", 100 + f2 + 20, 410 + (1 - d) * 200, 90, R, { al: "left", a: cl(d * 2) }); }
       else { bg(K); const w = eio(pr(t, 11.6, 0.6)); const bc = HOV >= 0 ? GEN[HOV % GEN.length][1] : M; g.save(); g.beginPath(); g.rect(-ox, -oy, LW * w + 1, LH); g.clip(); const next: Record<string, string> = { "#D9432F": "#4F9E8E", "#4F9E8E": "#E3A83A", "#E3A83A": "#D9432F" }; blob(HOV < 0 ? M : next[bc], W / 2, H + 280 + Math.sin(t * 1.2) * 6, 620, 5); g.restore();
-        fitMark(C, 0.82, 0, pr(t, 11.5, 1.6), HOV, HT);
-        if (t >= END) { const ha = eo(pr(t, END, 0.5)); if (HOV < 0) word("HOVER THE LETTERS", W / 2, H - 24, 22, C, { a: ha * (0.55 + 0.25 * Math.sin(t * 3)) });
-          if (HOV >= 0) { const r = RECTS.find((q) => q.i === HOV); if (r) { const sx = Math.min(W - 160, Math.max(160, r.x + r.w / 2)), sy = Math.max(48, r.y - 44); sticker(HOV % GEN.length, sx, sy, HT); } } } }
+        zoomed(() => { fitMark(C, 0.82, 0, pr(t, 11.5, 1.6), HOV, HT);
+        if (t >= END) { const ha = eo(pr(t, END, 0.5)); if (HOV < 0) hint(K, ha * (0.7 + 0.2 * Math.sin(t * 3)));
+          if (HOV >= 0) { const r = RECTS.find((q) => q.i === HOV); if (r) { const e = 160 + (W - W / Z) / 2, sx = Math.min(W - e, Math.max(e, r.x + r.w / 2)), sy = Math.max(48, r.y - 44); sticker(HOV % GEN.length, sx, sy, HT); } } } }); }
       g.globalCompositeOperation = "overlay"; g.drawImage(grains[Math.abs(Math.floor(t * 16)) % 4], -ox, -oy, LW, LH); g.globalCompositeOperation = "source-over";
     }
-    // Sound, from the authored script: Web Audio effects cued to the beats, plus a pop and a pitched ding on
-    // each letter hovered. Off until the visitor turns it on (browsers block audio before a click).
-    const SND = (function () { let ctx: AudioContext | null = null, master: GainNode, noise: AudioBuffer, on = false;
-      function init() { if (ctx) return; const AC = window.AudioContext || (window as any).webkitAudioContext; ctx = new AC() as AudioContext; const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; master = ctx.createGain(); master.gain.value = 0.7; master.connect(comp); comp.connect(ctx.destination);
-        noise = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-      const now = () => ctx!.currentTime;
-      function env(g: GainNode, t: number, a: number, peak: number, dec: number) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec); }
-      function osc(type: OscillatorType, f0: number, f1: number, dur: number, peak: number, a?: number) { const t = now(), o = ctx!.createOscillator(), g = ctx!.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur); env(g, t, a || 0.004, peak, dur); o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.1); }
-      function nz(type: BiquadFilterType, f0: number, f1: number, q: number, dur: number, peak: number, a?: number) { const t = now(), s = ctx!.createBufferSource(), fl = ctx!.createBiquadFilter(), g = ctx!.createGain(); s.buffer = noise; fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f0, t); if (f1) fl.frequency.exponentialRampToValueAtTime(f1, t + dur); env(g, t, a || 0.003, peak, dur); s.connect(fl); fl.connect(g); g.connect(master); s.start(t); s.stop(t + dur + 0.1); }
-      const fx: Record<string, (m?: number) => void> = {
-        kick: () => osc("sine", 150, 42, 0.28, 0.75),
-        hat: () => nz("highpass", 7000, 0, 0.7, 0.05, 0.12),
-        tick: () => { nz("bandpass", 2600, 0, 2.5, 0.035, 0.55); osc("square", 1900, 0, 0.012, 0.08); },
-        pop: () => osc("sine", 520, 980, 0.09, 0.38),
-        whoosh: () => nz("bandpass", 380, 3200, 1.2, 0.32, 0.32, 0.12),
-        big: () => nz("bandpass", 250, 4200, 0.9, 0.55, 0.42, 0.2),
-        thump: () => { osc("sine", 120, 38, 0.35, 0.95); nz("lowpass", 900, 200, 0.7, 0.12, 0.35); },
-        hit: () => { osc("sine", 180, 45, 0.3, 0.9); nz("bandpass", 1600, 600, 0.8, 0.18, 0.4); },
-        hum: () => { const t = now(), o = ctx!.createOscillator(), o2 = ctx!.createOscillator(), fl = ctx!.createBiquadFilter(), g = ctx!.createGain(); o.type = "sawtooth"; o2.type = "sawtooth"; o.frequency.setValueAtTime(55, t); o.frequency.exponentialRampToValueAtTime(110, t + 1.4); o2.frequency.setValueAtTime(55.8, t); o2.frequency.exponentialRampToValueAtTime(111, t + 1.4); fl.type = "lowpass"; fl.frequency.setValueAtTime(300, t); fl.frequency.exponentialRampToValueAtTime(1400, t + 1.4); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16, t + 1.3); g.gain.linearRampToValueAtTime(0.0001, t + 1.5); o.connect(fl); o2.connect(fl); fl.connect(g); g.connect(master); o.start(t); o2.start(t); o.stop(t + 1.6); o2.stop(t + 1.6); },
-        buzzer: () => { const t = now(), fl = ctx!.createBiquadFilter(), g = ctx!.createGain(); fl.type = "lowpass"; fl.frequency.value = 2200; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.42, t + 0.01); g.gain.setValueAtTime(0.42, t + 0.36); g.gain.linearRampToValueAtTime(0.0001, t + 0.42); ([[110, "sawtooth"], [116, "square"], [220, "sawtooth"]] as [number, OscillatorType][]).forEach(([f, ty]) => { const o = ctx!.createOscillator(); o.type = ty; o.frequency.value = f; o.connect(fl); o.start(t); o.stop(t + 0.45); }); fl.connect(g); g.connect(master); },
-        click: () => osc("square", 1100, 700, 0.03, 0.2),
-        scratch: () => { const t = now(), s = ctx!.createBufferSource(), fl = ctx!.createBiquadFilter(), g = ctx!.createGain(); s.buffer = noise; fl.type = "bandpass"; fl.Q.value = 3; [0, 0.07, 0.14, 0.21, 0.28].forEach((d, i) => fl.frequency.setValueAtTime(i % 2 ? 450 : 1700, t + d)); env(g, t, 0.01, 0.45, 0.34); s.connect(fl); fl.connect(g); g.connect(master); s.start(t); s.stop(t + 0.4); },
-        ding: (m) => { m = m || 1; osc("sine", 1320 * m, 0, 1.3, 0.32, 0.002); osc("sine", 2640 * m, 0, 0.6, 0.1, 0.002); osc("triangle", 660 * m, 0, 0.9, 0.08, 0.002); },
-      };
-      return { toggle() { init(); on = !on; if (on && ctx!.state === "suspended") ctx!.resume(); return on; }, play(n: string, a?: number) { if (!on || !ctx) return; try { fx[n](a); } catch { /* a dropped sound is fine */ } }, get on() { return on; }, close() { ctx?.close(); } }; })();
+    // Sound, from the authored script: effects cued to the beats, plus a pop and a pitched ding on each letter.
+    const SND = createSound(root.querySelector<HTMLButtonElement>(".sound-btn")!, ({ ctx, out, noise }) => ({
+        hum: () => { const t = ctx.currentTime, o = ctx.createOscillator(), o2 = ctx.createOscillator(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = "sawtooth"; o2.type = "sawtooth"; o.frequency.setValueAtTime(55, t); o.frequency.exponentialRampToValueAtTime(110, t + 1.4); o2.frequency.setValueAtTime(55.8, t); o2.frequency.exponentialRampToValueAtTime(111, t + 1.4); fl.type = "lowpass"; fl.frequency.setValueAtTime(300, t); fl.frequency.exponentialRampToValueAtTime(1400, t + 1.4); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16, t + 1.3); g.gain.linearRampToValueAtTime(0.0001, t + 1.5); o.connect(fl); o2.connect(fl); fl.connect(g); g.connect(out); o.start(t); o2.start(t); o.stop(t + 1.6); o2.stop(t + 1.6); },
+        buzzer: () => { const t = ctx.currentTime, fl = ctx.createBiquadFilter(), g = ctx.createGain(); fl.type = "lowpass"; fl.frequency.value = 2200; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.42, t + 0.01); g.gain.setValueAtTime(0.42, t + 0.36); g.gain.linearRampToValueAtTime(0.0001, t + 0.42); ([[110, "sawtooth"], [116, "square"], [220, "sawtooth"]] as [number, OscillatorType][]).forEach(([f, ty]) => { const o = ctx.createOscillator(); o.type = ty; o.frequency.value = f; o.connect(fl); o.start(t); o.stop(t + 0.45); }); fl.connect(g); g.connect(out); },
+        scratch: () => { const t = ctx.currentTime, s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; fl.type = "bandpass"; fl.Q.value = 3; [0, 0.07, 0.14, 0.21, 0.28].forEach((d, i) => fl.frequency.setValueAtTime(i % 2 ? 450 : 1700, t + d)); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.45, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35); s.connect(fl); fl.connect(g); g.connect(out); s.start(t); s.stop(t + 0.4); },
+    }), (on) => { if (on && cur < 0.2) { cur = 0; t0 = performance.now(); cues.rewind(); } });
     const CUES: [number, string][] = [[0, "pop"], [0.5, "whoosh"], [1.0, "click"], [1.75, "thump"], [2, "whoosh"], [2.12, "whoosh"], [2.5, "big"], [2.75, "pop"], [2.9, "whoosh"], [3.1, "whoosh"], [4, "hum"], [5, "buzzer"], [5.25, "pop"], [5.37, "whoosh"], [5.95, "pop"], [6.1, "whoosh"], [6.25, "hit"], [6.75, "click"], [7, "click"], [7.25, "click"], [7.5, "click"], [7.72, "scratch"], [8, "thump"], [8.5, "pop"], [8.75, "whoosh"], [9.5, "big"], [9.75, "ding"], [10.25, "hit"], [10.45, "pop"], [10.75, "hit"], [10.95, "pop"], [11.5, "big"], [12.95, "ding"]];
     for (let i = 0; i < 10; i++) CUES.push([1.12 + 0.6 * (i * 0.06) / 1.6 + 0.02, "tick"]);
     for (let i = 0; i < 17; i++) CUES.push([4.4 + 0.45 * i / 17, "tick"]);
     for (let i = 0; i < 9; i++) CUES.push([11.5 + 1.6 * (i * 0.08) / 2 + 0.08, "tick"]);
     for (let i = 0; i < 7; i++) CUES.push([11.5 + 1.6 * (0.6 + i * 0.07) / 2 + 0.1, "thump"]);
     for (let b = 0; b < 26; b++) { if (b === 10) continue; CUES.push([b * 0.5, "kick"]); CUES.push([b * 0.5 + 0.25, "hat"]); }
-    CUES.sort((a, b) => a[0] - b[0]);
-    let lastTB = -1;
-    function fire(tb: number) { if (!SND.on) { lastTB = tb; return; } if (tb < lastTB - 0.05 || tb - lastTB > 0.6) { lastTB = tb; return; } CUES.forEach((c) => { if (c[0] > lastTB && c[0] <= tb && c[0] < END) SND.play(c[1]); }); lastTB = tb; }
-    let cur = 0, t0 = performance.now(), raf = 0, alive = true, finished = false;
-    function loop(n: number) { try { cur = Math.max(0, (n - t0) / 1000); if (cur >= TOT && !finished) { finished = true; setDone(true); } const r = Math.min(TOT, cur); HT = (n - HS) / 1000; const tb = cur >= TOT ? END + (cur - TOT) / SLOW : r / SLOW; fire(tb); frame(tb); } catch (e) { console.error(e); } if (alive) raf = requestAnimationFrame(loop); }
+    const cues = cuePlayer(SND, CUES.filter((q) => q[0] < END));
+    let cur = 0, t0 = performance.now(), raf = 0, alive = true, finished = false, held = false, heldAt = 0;
+    let drawn = 0;
+    function loop(n: number) { if (n - drawn < (finished && HOV < 0 ? 30 : 14)) { raf = requestAnimationFrame(loop); return; } drawn = n; try { cur = Math.max(0, (n - t0) / 1000); if (cur >= TOT && !finished) { finished = true; setDone(true); } const r = Math.min(TOT, cur); HT = (n - HS) / 1000; const tb = cur >= TOT ? END + (cur - TOT) / SLOW : r / SLOW; cues.at(tb); frame(tb); } catch (e) { console.error(e); } if (alive && !held) raf = requestAnimationFrame(loop); }
     // Pointer to stage units: through the screen-sized canvas, then back by the centred stage's offset.
-    function pick(ev: MouseEvent | TouchEvent) { if (cur < TOT) return; const r = cv.getBoundingClientRect(), p = "touches" in ev ? ev.touches[0] : ev, x = (p.clientX - r.left) / r.width * LW - ox, y = (p.clientY - r.top) / r.height * LH - oy; const h = RECTS.find((q) => x >= q.x - 3 && x <= q.x + q.w + 3 && y >= q.y && y <= q.y + q.h); const ni = h ? h.i : -1; if (ni !== HOV) { HOV = ni; HS = performance.now(); if (ni >= 0) { SND.play("pop"); SND.play("ding", [1, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2][ni % 8]); } } cv.style.cursor = ni >= 0 ? "pointer" : "default"; }
+    function pick(ev: MouseEvent | TouchEvent) { if (cur < TOT) return; const r = cv.getBoundingClientRect(), p = "touches" in ev ? ev.touches[0] : ev, x = ((p.clientX - r.left) / r.width * LW - ox - W / 2) / Z + W / 2, y = ((p.clientY - r.top) / r.height * LH - oy - H / 2) / Z + H / 2; const h = RECTS.find((q) => x >= q.x - 3 && x <= q.x + q.w + 3 && y >= q.y && y <= q.y + q.h); const ni = h ? h.i : -1; if (ni !== HOV) { HOV = ni; HS = performance.now(); if (ni >= 0) { SND.play("pop"); SND.play("ding", [1, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2][ni % 8]); } } cv.style.cursor = ni >= 0 ? "pointer" : "default"; }
     const onLeave = () => { HOV = -1; };
     // While the curtain is away the loop rests; it comes back on the finished wordmark (the clock is past the
     // end), letters live.
     shownRef.current = (shown) => {
+      SND.rest(!shown);
       if (!shown) { alive = false; cancelAnimationFrame(raf); return; }
       HOV = -1;
       if (!alive) { alive = true; raf = requestAnimationFrame(loop); }
     };
-    const sb = root.querySelector<HTMLButtonElement>(".qz-sound")!;
-    const onSound = () => { const o = SND.toggle(); sb.textContent = "Sound: " + (o ? "on" : "off"); sb.setAttribute("aria-pressed", String(o)); if (o && cur < 0.2) { cur = 0; t0 = performance.now(); lastTB = -1; } };
-    sb.addEventListener("click", onSound);
     cv.addEventListener("mousemove", pick); cv.addEventListener("touchstart", pick, { passive: true }); cv.addEventListener("mouseleave", onLeave);
     raf = requestAnimationFrame(loop);
+    // A page-change flight is on screen: finish the frame being drawn and stop, then carry on from it (fly/hold.ts).
+    const unhold = holdDuringFlight(
+      () => { held = true; heldAt = performance.now(); },
+      () => { held = false; t0 += performance.now() - heldAt; cancelAnimationFrame(raf); if (alive) raf = requestAnimationFrame(loop); },
+    );
     // dev only: pin the promo to one moment (animation seconds) for screenshots
     if (import.meta.env.DEV) (window as unknown as { __qz?: (t: number) => void }).__qz = (t) => { alive = false; cancelAnimationFrame(raf); frame(t); };
     if (document.fonts && document.fonts.load) document.fonts.load("100px Anton").catch(() => {});
 
     return () => {
-      alive = false; cancelAnimationFrame(raf); shownRef.current = undefined;
+      unhold(); alive = false; cancelAnimationFrame(raf); shownRef.current = undefined;
       ro.disconnect();
-      sb.removeEventListener("click", onSound); SND.close();
+      SND.close();
       cv.removeEventListener("mousemove", pick); cv.removeEventListener("touchstart", pick); cv.removeEventListener("mouseleave", onLeave);
     };
   }, []);
@@ -171,7 +161,7 @@ export default function QuizzersPromo() {
       <div ref={rootRef} className="relative h-full">
         <h2 className="sr-only">Animated kinetic typography promo for Quizzers' Circuit that ends on the wordmark; hovering each letter pops a quiz genre sticker.</h2>
         <canvas width={960} height={540} />
-        <button type="button" className="qz-sound" aria-pressed="false">Sound: off</button>
+        <button type="button" className="sound-btn absolute right-4 bottom-4" aria-pressed="false">Sound: off</button>
       </div>
     </IntroCurtain>
   );

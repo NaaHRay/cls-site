@@ -21,7 +21,7 @@ export default function QuizzersAbout() {
   }, [navigate]);
 
   return (
-    <article className="qz qz-about pb-9 max-md:pb-8">
+    <article className="qz qz-about pb-9 max-md:pb-0">
       <header>
         <h1 className="sr-only">{QUIZZERS_NAME}</h1>
         <QuizzersPromo />

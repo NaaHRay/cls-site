@@ -28,7 +28,7 @@ export default function ScrollRail({ names, current, onJump, label, orientation 
                 onClick={() => onJump(i)}
                 aria-label={`${i + 1} of ${names.length}: ${name}`}
                 aria-current={on ? "step" : undefined}
-                className="group flex items-center justify-end cursor-pointer h-[28px] min-w-[44px] px-[6px]"
+                className="group flex items-center justify-end cursor-pointer h-[28px] max-md:h-[44px] min-w-[44px] px-[6px]"
               >
                 <span
                   aria-hidden="true"

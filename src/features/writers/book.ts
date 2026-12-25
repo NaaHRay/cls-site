@@ -1,6 +1,7 @@
 // One book: back board, right page block, a left block that grows as the book opens, a cover
-// hinged at the spine, and four leaves that bend as they turn. Spine at x = 0, pages face +z.
+// hinged at the spine, and four leaves that turn like paper (leaf.ts). Spine at x = 0, pages face +z.
 import * as THREE from "three";
+import { newLeaf, SEGS, stepLeaf } from "./leaf";
 import { LEAVES } from "./timeline";
 import { bookPages, coverArt, titlePage, type Project } from "./art";
 
@@ -14,39 +15,52 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 const mat = (map: THREE.Texture, side: THREE.Side = THREE.FrontSide) => new THREE.MeshStandardMaterial({ map, roughness: 0.9, side });
 
-/** A leaf bends along x with the closed-form curl; front and back share one geometry. */
+const ROWS = 6;
+
+/** A page: leaf.ts gives its cross-section; the lower corner runs a little ahead, as if a finger had it. */
 function makeLeaf(front: THREE.Texture, back: THREE.Texture, k: number) {
-  const geo = new THREE.PlaneGeometry(W, H, 18, 1);
-  geo.translate(W / 2, 0, 0);
+  const geo = new THREE.PlaneGeometry(W, H, SEGS, ROWS);
   const pos = geo.attributes.position as THREE.BufferAttribute;
-  const s0 = Array.from({ length: pos.count }, (_, i) => pos.getX(i));
   back.wrapS = THREE.RepeatWrapping;
   back.repeat.x = -1;
   back.offset.x = 1;
   const group = new THREE.Group();
-  for (const m of [mat(front), mat(back, THREE.BackSide)]) {
+  const mats = [mat(front), mat(back, THREE.BackSide)];
+  for (const m of mats) {
+    m.emissive.set("#ffd9a0"); // lamplight coming through the thin sheet while it stands up
+    m.emissiveMap = m.map;
+    m.emissiveIntensity = 0;
     const mesh = new THREE.Mesh(geo, m);
     mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false; // its shape changes; the first bounds would cull it wrongly
     group.add(mesh);
   }
-  let last = -1;
-  const set = (f: number) => {
+  const leaf = newLeaf();
+  let last = -1, moving = true;
+  const set = (f: number, dt: number, lift: number, under?: Float32Array) => {
     group.position.z = BLOCK + STEP * lerp(LEAVES - k, k + 1, f);
-    if (f === last) return;
+    if (f === last && !moving && !lift) return;
     last = f;
-    // Keep this sign: the opposite one swings the page into the book and the turn is invisible.
-    const th = f * Math.PI, b = -0.5 * Math.sin(Math.PI * f);
-    for (let i = 0; i < s0.length; i++) {
-      const s = s0[i];
-      const x = Math.abs(b) < 1e-4 ? s * Math.cos(th) : (Math.sin(th + b * s) - Math.sin(th)) / b;
-      const z = Math.abs(b) < 1e-4 ? s * Math.sin(th) : -(Math.cos(th + b * s) - Math.cos(th)) / b;
-      pos.setXYZ(i, x, pos.getY(i), z + Math.sin(Math.PI * f) * 0.07);
+    stepLeaf(leaf, f, dt, lift, under);
+    moving = leaf.w.some((w) => Math.abs(w) > 1e-3);
+    const up = Math.sin((leaf.a[SEGS >> 1])); // 0 lying down, 1 standing
+    for (let r = 0; r <= ROWS; r++) {
+      const ahead = (r / ROWS - 0.5) * 0.55 * up;
+      let x = 0, z = up * 0.05;
+      pos.setXYZ(r * (SEGS + 1), x, pos.getY(r * (SEGS + 1)), z);
+      for (let i = 0; i < SEGS; i++) {
+        const a = Math.min(Math.PI, Math.max(0, leaf.a[i] + (ahead * (i + 1)) / SEGS));
+        x += (Math.cos(a) * W) / SEGS;
+        z += (Math.sin(a) * W) / SEGS;
+        pos.setXYZ(r * (SEGS + 1) + i + 1, x, pos.getY(r * (SEGS + 1) + i + 1), z);
+      }
     }
     pos.needsUpdate = true;
     geo.computeVertexNormals();
+    for (const m of mats) m.emissiveIntensity = 0.16 * up;
   };
-  set(0);
-  return { group, set };
+  set(0, 0, 0);
+  return { group, leaf, set };
 }
 
 export function makeBook(p: Project) {
@@ -86,19 +100,32 @@ export function makeBook(p: Project) {
   // A fixed spot on spread 5's right page, where the CTA link sits (pose space).
   const ctaPoint = new THREE.Vector3(W / 2, -H * 0.36, BLOCK + 0.002);
 
+  const lid = new Float32Array(SEGS);
   return {
     root,
     pose,
     ctaPoint,
-    /** angle: cover fold 0..1; turns: per-leaf turn 0..1. */
-    set(angle: number, turns: number[]) {
+    /** angle: cover fold 0..1; turns: per-leaf turn 0..1; dt: seconds since the last call (0: no motion, just be
+        there); draught 0..1 stirs the free edges of the top pages. Returns how hard the pages push the air
+        (signed: + to the left). */
+    set(angle: number, turns: number[], dt: number, time: number, draught: number) {
       cover.rotation.y = -angle * Math.PI;
       cover.position.z = lerp(COVER_TOP, COVER_LOW, angle);
       // Only once the cover has nearly landed: its inside face is the same colour, so there is no pop.
       left.visible = angle > 0.97;
       left.position.z = BLOCK / 2;
-      leaves.forEach((l, k) => l.set(turns[k]));
+      lid.fill(angle * Math.PI);
+      const turned = turns.filter((f) => f > 0.5).length;
+      let push = 0;
+      leaves.forEach((l, k) => {
+        // only the top page of each pile is free to lift
+        const free = angle > 0.97 && (k === turned || k === turned - 1);
+        const lift = dt && free ? draught * (0.1 + 0.08 * Math.sin(time * 1.7 + k * 2) + 0.05 * Math.sin(time * 4.3 + k)) : 0;
+        l.set(turns[k], dt, lift, k ? leaves[k - 1].leaf.a : lid);
+        push += l.leaf.w[SEGS - 4];
+      });
       pose.position.x = -(W / 2) * (1 - angle); // a closed book is centred; an open one sits on its spine
+      return dt ? push : 0;
     },
   };
 }

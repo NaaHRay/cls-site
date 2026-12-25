@@ -73,10 +73,8 @@
   font: 400 10px/1 "ThreeUI Fragment Mono", ui-monospace, monospace;
   letter-spacing: 0.1em;
   white-space: nowrap;
-  backdrop-filter: blur(14px) saturate(70%);
   transform-origin: 50% 0;
   transition: color 0.15s, border-color 0.18s, background 0.18s, box-shadow 0.18s;
-  will-change: width, height, transform;
   cursor: pointer;
 }
 
@@ -178,7 +176,6 @@
 }
 
 /* Weak machines (lib/device.ts): the same frosted glass, at a radius that costs far less per scroll frame. */
-html[data-lowpower] .animated-top-dock__nav,
-html[data-lowpower] .animated-top-dock__item {
+html[data-lowpower] .animated-top-dock__nav {
   backdrop-filter: blur(8px) saturate(75%);
 }

@@ -4,7 +4,7 @@ import { domToCanvas } from "modern-screenshot";
 import { canvasDpr } from "@/lib/device";
 import type { Section } from "@/lib/sections";
 
-export const captureScale = () => canvasDpr(1.5);
+const captureScale = () => canvasDpr(1.5);
 
 const flip = (c: HTMLCanvasElement) => createImageBitmap(c, { imageOrientation: "flipY" });
 

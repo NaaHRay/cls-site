@@ -3,16 +3,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as E from "./engine.ts";
 
-const L = E.layout(1000);
-assert.deepEqual([L.HC, L.tops, L.MAX, L.stops], [1700, [0, 1700, 3400], 5100, [0, 1700, 3400, 5100]]);
-assert.equal(E.layout(707).HC, 1202); // round(707 * 1.7)
+const L = E.layout(1000, [0, 0, 0]);
+assert.deepEqual([L.heights[0], L.tops, L.MAX, L.stops], [1700, [0, 1700, 3400], 5100, [0, 1700, 3400, 5100]]);
+assert.equal(E.layout(707, [0]).heights[0], 1202); // round(707 * 1.7)
 // Content taller than 1.7 cards stretches the chapter to fit it; shorter content keeps the 1.7 floor.
-assert.equal(E.layout(1000, 3, 2500).HC, 2500);
-assert.equal(E.layout(1000, 3, 2500).MAX, 7500);
-assert.equal(E.layout(1000, 3, 900).HC, 1700);
+const Lc = E.layout(1000, [900, 2500, 1800]);
+assert.deepEqual([Lc.heights, Lc.tops, Lc.MAX], [[1700, 2500, 1800], [0, 1700, 4200], 6000]);
 
-// Four chapters (the Writers' Guild): the slab moves out to 4 HC.
-const L4 = E.layout(1000, 4);
+// Four chapters (the Writers' Guild): the slab moves out to four chapters.
+const L4 = E.layout(1000, [0, 0, 0, 0]);
 assert.deepEqual([L4.tops, L4.MAX, L4.stops], [[0, 1700, 3400, 5100], 6800, [0, 1700, 3400, 5100, 6800]]);
 assert.equal(E.activeIndex(4700, L4), 3);
 assert.equal(E.activeIndex(6800, L4), 3);
@@ -20,7 +19,7 @@ assert.equal(E.stepTarget(5100, L4, 1), 6800);
 
 assert.equal(E.numeralPin(100, 1700, 200, 136), 0);
 assert.equal(E.numeralPin(-500, 1700, 200, 136), 500);
-assert.equal(E.numeralPin(-2000, 1700, 200, 136), 1334); // HC - numH - numTop - 30
+assert.equal(E.numeralPin(-2000, 1700, 200, 136), 1334); // height - numH - numTop - 30
 
 assert.equal(E.blurPx, undefined, "no blur: removed at the user's request");
 

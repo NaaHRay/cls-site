@@ -14,8 +14,6 @@ export function setHeld(on: boolean) {
   loops.forEach((l) => (on ? l.pause() : l.resume()));
 }
 
-export const isHeld = () => held;
-
 /** Register an animation loop. If a flight is already on, `pause` runs at once. Returns the unregister. */
 export function holdDuringFlight(pause: () => void, resume: () => void) {
   const l = { pause, resume };

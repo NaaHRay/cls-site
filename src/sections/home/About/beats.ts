@@ -1,4 +1,4 @@
-// Shared by every layout of the Club Diary (3D stage, phone, reduced-motion stack).
+// Shared by both layouts of the Club Diary (the 3D stage and the reduced-motion stack).
 
 /** The six beats, by name (the rail and its labels). */
 export const BEAT_NAMES = ["Founding", "Evolution", "The four clubs", "Events", "Member writing", "Close"] as const;
@@ -29,12 +29,32 @@ export const FOCUS: Record<string, [number, number, number, number]> = {
   more: [8.85, 0.3, 9.3, 0.2],
 };
 
-/** How many leaves are turned (lying on the left) while each beat is on screen, in the flat phone book. */
-export const TURNED = [1, 4, 5, 6, 7, 0];
+/**
+ * The same stage on a phone (under 768px): one page fills the upright screen, so the camera reads the left page,
+ * then the right, and rests on each. More stops, so a longer timeline. SETTLE lands on the first page of each beat.
+ */
+export const PHONE = {
+  LENGTH: 15.4,
+  BEATS: [0, 3.9, 6.4, 8.8, 11.8, 14],
+  SETTLE: [2, 5.1, 7.45, 9.75, 12.9, 15.35],
+  FOCUS: {
+    title: [1.35, 0.4, 2.95, 0.2],
+    body: [1.6, 0.4, 2.95, 0.2],
+    lead: [3.0, 0.35, 3.95, 0.2],
+    years: [4.5, 0.4, 5.4, 0.2],
+    tag: [5.45, 0.35, 6.45, 0.2],
+    clubs: [6.8, 0.4, 7.7, 0.2],
+    tabs: [7.75, 0.35, 8.85, 0.2],
+    polas: [9.2, 0.4, 10.5, 0.2],
+    stats: [10.55, 0.35, 11.85, 0.2],
+    torn: [12.2, 0.4, 13.2, 0.2],
+    more: [13.25, 0.35, 14, 0.2],
+  } as typeof FOCUS,
+};
 
 /** Which beat the timeline is at, at time t (in screens). */
-export function beatAt(t: number) {
+export function beatAt(t: number, starts = BEATS) {
   let beat = 0;
-  while (beat < BEATS.length - 1 && t >= BEATS[beat + 1]) beat++;
+  while (beat < starts.length - 1 && t >= starts[beat + 1]) beat++;
   return beat;
 }

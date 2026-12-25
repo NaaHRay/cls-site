@@ -10,10 +10,11 @@ import { writers } from "@/content/clubs";
 
 export default function WritersGuild() {
   const [gl, setGl] = useState(true);
+  const [covered, setCovered] = useState(true); // the title curtain hides the scene: it keeps one frame drawn
   return (
     <>
-      <Intro />
-      {gl && <Stage projects={PROJECTS} onFail={() => setGl(false)} />}
+      <Intro onCoverChange={setCovered} />
+      {gl && <Stage projects={PROJECTS} covered={covered} onFail={() => setGl(false)} />}
       <div className={gl ? "sr-only" : "px-7 py-10 max-md:px-4 max-md:py-8"}>
         <div className={gl ? "" : "grid gap-6 md:grid-cols-2"}>
           {PROJECTS.map((p) => (
