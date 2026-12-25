@@ -22,6 +22,13 @@ export function holdDuringFlight(pause: () => void, resume: () => void) {
   return () => void loops.delete(l);
 }
 
+/** Resolves once no flight is on screen: for heavy set-up nobody can see yet, which would make the flight stutter. */
+export const landed = () =>
+  new Promise<void>((done) => {
+    if (!held) return done();
+    const off = holdDuringFlight(() => {}, () => (off(), done()));
+  });
+
 // Loads a page's first frame needs that the flythrough can't see (a texture, say): the landing snapshot waits
 // for them (a little: the flight caps the wait), so a held page can draw them in before it's taken.
 const loading = new Set<Promise<unknown>>();

@@ -70,6 +70,13 @@ export function makePost(camera: THREE.PerspectiveCamera, light: boolean) {
       rt.setSize(w, h);
       material.uniforms.uRes.value.set(w, h);
     },
+    /** Builds every shader in the background, for the same targets render() draws to. */
+    compile(renderer: THREE.WebGLRenderer, world: THREE.Scene, worldCam: THREE.Camera) {
+      renderer.setRenderTarget(rt);
+      const first = renderer.compileAsync(world, worldCam);
+      renderer.setRenderTarget(null);
+      return Promise.all([first, renderer.compileAsync(scene, cam)]);
+    },
     render(renderer: THREE.WebGLRenderer, world: THREE.Scene, worldCam: THREE.Camera) {
       renderer.setRenderTarget(rt);
       renderer.render(world, worldCam);

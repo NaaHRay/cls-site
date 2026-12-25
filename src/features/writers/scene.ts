@@ -164,6 +164,7 @@ export function createScene(canvas: HTMLCanvasElement, projects: Project[], opts
     }
   }
 
+  let ready: Promise<unknown> | undefined, wanted = false;
   function frame(t: number) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (t - prev) / 1000 || 0.016);
@@ -177,19 +178,27 @@ export function createScene(canvas: HTMLCanvasElement, projects: Project[], opts
     setP: (p: number) => (target = Math.min(1, Math.max(0, p))),
     jump: (p: number) => ((snap = true), (target = P = Math.min(1, Math.max(0, p)))),
     resize,
+    // The first start waits for the shaders, built in the background: built by the first frame, they would stop
+    // everything for half a second (a page-change flight on screen included).
     start: () => {
-      if (!raf) (prev = performance.now()), (raf = requestAnimationFrame(frame));
+      wanted = true;
+      (ready ??= post.compile(renderer, scene, camera)).then(() => {
+        if (wanted && !raf) (prev = performance.now()), (raf = requestAnimationFrame(frame));
+      });
     },
     /** While held, start() draws one frame and stops. */
     hold: (on: boolean) => void (held = on),
     stop: () => {
+      wanted = false;
       cancelAnimationFrame(raf);
       raf = 0;
     },
-    dispose() {
+    async dispose() {
+      wanted = false;
       cancelAnimationFrame(raf);
       raf = 0;
       removeEventListener("pointermove", onMove);
+      await ready; // three still polls the materials until they are built
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose();
