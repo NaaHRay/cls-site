@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { canvasDpr, lowPower } from "@/lib/device";
 import { createSound } from "@/lib/sound";
 import { firstFrameNeeds, holdDuringFlight } from "@/components/fly/hold";
+import Skeleton from "@/components/Skeleton";
 import { useNavigate } from "react-router";
 import * as THREE from "three";
 import { QUIZZERS_NAME, posterTarget } from "@/content/quizzers/copy";
@@ -47,6 +48,7 @@ export default function PosterTunnel({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [dirText, setDirText] = useState("Drifting");
   const [noGL, setNoGL] = useState(false);
+  const [ready, setReady] = useState(false); // the posters are in
 
   useEffect(() => {
     const wrap = wrapRef.current!, cv = canvasRef.current!;
@@ -109,13 +111,13 @@ export default function PosterTunnel({
     });
     const cells = new THREE.Mesh(geo, cellMat); cells.frustumCulled = false;
 
-    [0, 1, 2].forEach((i) => firstFrameNeeds(new Promise<void>((done) => ldr.load(`${basePath}atlas${i}.jpg`, (t) => {
+    Promise.all([0, 1, 2].map((i) => firstFrameNeeds(new Promise<void>((done) => ldr.load(`${basePath}atlas${i}.jpg`, (t) => {
       t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       t.minFilter = THREE.LinearMipmapLinearFilter; loaded.push(t);
       (cellMat.uniforms as any)["A" + i].value = t;
       if (held && !raf) frame(last); // held by a flight: draw it in, clock still stopped
       done();
-    }, undefined, () => done()))));
+    }, undefined, () => done()))))).then(() => setReady(true));
 
     /* the hole at the far end shows the tunnel again, turned: the loop folds into itself */
     const holeMat = new THREE.RawShaderMaterial({
@@ -336,6 +338,7 @@ export default function PosterTunnel({
     <div ref={wrapRef} className={`[--m:20px] max-md:[--m:16px] ${className ?? ""}`} data-lenis-prevent
       style={{ position: fullscreen ? "fixed" : "relative", inset: fullscreen ? 0 : undefined, width: "100%", height: fullscreen ? "100dvh" : "100%", background: "#000", overflow: "hidden", touchAction: "none" }}>
       <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", cursor: "crosshair" }} />
+      {!noGL && <Skeleton path="/sub-clubs/quizzers-circuit" gone={ready} />}
       {noGL && <div style={{ ...hud, inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#9a9285" }}>This tunnel needs WebGL, which this browser has switched off.</div>}
       {/* phones: a shade behind the words, which cross the brightest posters */}
       <div className="md:hidden absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(#000b, #0000 18%, #0000 74%, #000c)" }} />

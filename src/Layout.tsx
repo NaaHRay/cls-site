@@ -1,6 +1,7 @@
-import { useLocation, useOutlet } from "react-router";
+import { useLocation, useNavigation, useOutlet } from "react-router";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import SiteFooter from "@/components/SiteFooter";
+import Skeleton from "@/components/Skeleton";
 import SkipLink from "@/components/SkipLink";
 import NavBar from "@/components/nav/NavBar";
 import FlythroughProvider, { useFlying } from "@/components/fly/FlythroughProvider";
@@ -23,10 +24,13 @@ function Shell() {
   const location = useLocation();
   const outlet = useOutlet();
   const flying = useFlying();
+  const next = useNavigation().location;
   return (
     <MotionConfig reducedMotion="user">
       <SkipLink />
       <NavBar />
+      {/* a page whose code is still on its way: its skeleton, under the bar (and under a flight, to land on) */}
+      {next && <Skeleton key={next.pathname} path={next.pathname} screen bar={false} late={!flying} z={90} />}
       <AnimatePresence mode="wait" initial={false} onExitComplete={resetScroll}>
         <motion.main
           id="main"

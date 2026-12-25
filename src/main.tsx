@@ -4,6 +4,8 @@ import { createBrowserRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import Layout from "@/Layout";
 import Home from "@/pages/Home";
+import Skeleton from "@/components/Skeleton";
+import * as page from "@/pages/routes";
 import "@/styles/base.css";
 import { startSmoothScroll } from "@/lib/smooth";
 import { startGlassLight } from "@/lib/glass";
@@ -23,18 +25,18 @@ const stub = (title?: string) => ({
 const router = createBrowserRouter([
   {
     Component: Layout,
-    HydrateFallback: () => null,
+    HydrateFallback: () => <Skeleton path={location.pathname} screen />, // takes over from the one in index.html
     children: [
       { path: "/", Component: Home },
-      { path: "/sub-clubs", lazy: { Component: async () => (await import("@/pages/SubClubs")).default } },
-      { path: "/sub-clubs/quizzers-circuit", lazy: { Component: async () => (await import("@/features/quizzers/PosterTunnel")).default } },
-      { path: "/sub-clubs/quizzers-circuit/about", lazy: { Component: async () => (await import("@/features/quizzers/QuizzersAbout")).default } },
-      { path: "/sub-clubs/writers-guild", lazy: { Component: async () => (await import("@/features/writers/WritersGuild")).default } },
-      { path: "/sub-clubs/house-of-debaters", lazy: { Component: async () => { const [{ default: ClubPage }, { debaters }] = await Promise.all([import("@/pages/ClubPage"), import("@/content/clubs")]); return () => <ClubPage club={debaters} />; } } },
-      { path: "/sub-clubs/order-of-improv", lazy: { Component: async () => { const [{ default: ClubPage }, { improv }] = await Promise.all([import("@/pages/ClubPage"), import("@/content/clubs")]); return () => <ClubPage club={improv} />; } } },
+      { path: "/sub-clubs", lazy: { Component: async () => (await page.SubClubs()).default } },
+      { path: "/sub-clubs/quizzers-circuit", lazy: { Component: async () => (await page.PosterTunnel()).default } },
+      { path: "/sub-clubs/quizzers-circuit/about", lazy: { Component: async () => (await page.QuizzersAbout()).default } },
+      { path: "/sub-clubs/writers-guild", lazy: { Component: async () => (await page.WritersGuild()).default } },
+      { path: "/sub-clubs/house-of-debaters", lazy: { Component: async () => { const [{ default: ClubPage }, { debaters }] = await Promise.all([page.ClubPage(), import("@/content/clubs")]); return () => <ClubPage club={debaters} />; } } },
+      { path: "/sub-clubs/order-of-improv", lazy: { Component: async () => { const [{ default: ClubPage }, { improv }] = await Promise.all([page.ClubPage(), import("@/content/clubs")]); return () => <ClubPage club={improv} />; } } },
       { path: "/sub-clubs/:slug", lazy: stub() },
-      { path: "/join", lazy: { Component: async () => (await import("@/pages/Join")).default } },
-      { path: "/editorial-board", lazy: { Component: async () => (await import("@/pages/EditorialBoard")).default } },
+      { path: "/join", lazy: { Component: async () => (await page.Join()).default } },
+      { path: "/editorial-board", lazy: { Component: async () => (await page.EditorialBoard()).default } },
       // Dev-only component review page.
       ...(import.meta.env.DEV
         ? [{ path: "/kit", lazy: { Component: async () => (await import("@/pages/Kit")).default } }]
@@ -48,3 +50,4 @@ createRoot(document.getElementById("root")!).render(
     <RouterProvider router={router} />
   </StrictMode>,
 );
+setTimeout(() => void page.preloadAll(), 3500);
