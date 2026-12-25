@@ -1,30 +1,28 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import ScrollRail from "@/components/ScrollRail";
-import Tag from "@/components/Tag";
-import { Annotated, InsetPage } from "@/components/Marginalia";
 import Reveal from "@/components/Reveal";
 import { CLUBS } from "@/content/clubs";
-import { PH, PLACEHOLDER as P } from "@/content/placeholders";
+import { DIARY_PHOTOS, PLACEHOLDER as P, type DiaryPhoto } from "@/content/placeholders";
 import { BEAT_NAMES } from "./beats";
-import { Cover, Spread } from "./Book";
+import { Cover } from "./Book";
 import MarginPen from "./MarginPen";
-import ReadPiece, { openPiece } from "./ReadPiece";
+import { Bookmark, Photo } from "./objects";
 
-// The Club Diary as six ordinary stacked sections: the reduced-motion and no-JS version (wired in D5).
-// Each beat is a text block and a piece of the book, mirrored left and right.
+// The Club Diary as ordinary stacked sections: the reduced-motion version. The same story, told by the same lines, and the
+// same photos: each chapter is a text block beside its pictures, mirrored left and right. The thread runs down the margin.
 
 type Props = {
-  n: number; // which beat (0-based): its anchor id for the rail
+  n: number; // which chapter (0-based): its anchor id for the rail
   eyebrow: string;
   title: string;
-  flip?: boolean; // book on the left, text on the right
+  flip?: boolean; // pictures on the left, text on the right
   feature?: boolean; // burgundy ground
   children: ReactNode; // the text under the title
   visual: ReactNode;
 };
 
-function Beat({ n, eyebrow, title, flip, feature, children, visual }: Props) {
+function Chapter({ n, eyebrow, title, flip, feature, children, visual }: Props) {
   const text = flip ? "lg:col-start-8 lg:col-span-5" : "lg:col-start-1 lg:col-span-5";
   const book = flip ? "lg:col-start-1 lg:col-span-6" : "lg:col-start-7 lg:col-span-6";
   return (
@@ -32,48 +30,47 @@ function Beat({ n, eyebrow, title, flip, feature, children, visual }: Props) {
       id={`diary-beat-${n}`}
       data-beat-section={n}
       data-theme={feature ? "dark" : undefined}
-      aria-labelledby={`about-${eyebrow}`}
+      aria-labelledby={`about-${n}`}
       className={`${feature ? "bg-ground-feature text-ink-on-feature" : ""} py-10 max-lg:py-9 max-md:py-8`}
     >
       <div className="grid grid-cols-12 gap-x-gutter gap-y-7 items-center px-7 max-md:px-4 max-w-container-max mx-auto">
-        <div className={`col-span-12 row-start-1 ${text} ${flip ? "lg:mt-8" : ""}`}>
+        <div className={`col-span-12 row-start-1 ${text}`}>
           <Reveal stagger>
             <Reveal.Item>
-              <p className={`t-eyebrow ${feature ? "" : "text-rose-text"}`} id={`about-${eyebrow}`}>{eyebrow}</p>
+              <p className={`t-eyebrow ${feature ? "" : "text-rose-text"}`}>{eyebrow}</p>
             </Reveal.Item>
             <Reveal.Item>
-              <h2 className="t-h2 mt-4">{title}</h2>
+              <h2 className="t-h2 mt-4" id={`about-${n}`}>{title}</h2>
             </Reveal.Item>
-            <Reveal.Item className="mt-5 max-w-text">{children}</Reveal.Item>
+            <Reveal.Item className="mt-5 max-w-text t-body flex flex-col gap-4 items-start">{children}</Reveal.Item>
           </Reveal>
         </div>
-        <div className={`col-span-12 row-start-2 lg:row-start-1 ${book} ${flip ? "" : "lg:mt-8"}`}>
-          <Reveal className={`w-full flex justify-center ${flip ? "lg:justify-start" : "lg:justify-end"}`}>{visual}</Reveal>
+        <div className={`col-span-12 row-start-2 lg:row-start-1 ${book}`}>
+          <Reveal className="w-full">{visual}</Reveal>
         </div>
       </div>
     </section>
   );
 }
 
-// An empty polaroid frame: real photos replace the inset; no stock images, ever.
-function Polaroid({ rot, i }: { rot: string; i: number }) {
-  const { caption, tag } = P.events.polaroids[i];
+/** The narrator's line, in the story's blue ink. */
+const Say = ({ children }: { children: ReactNode }) => <p className="t-sub-sm text-leaf-text">{children}</p>;
+
+function Print({ name, caption, className = "" }: { name: DiaryPhoto; caption?: ReactNode; className?: string }) {
   return (
-    <figure className={`${rot} bg-ground border border-line-strong rounded-xs p-2 flex flex-col gap-2 max-w-[200px] mx-auto`}>
-      <div className="aspect-[5/4] bg-ground-inset" aria-hidden="true" />
-      <figcaption className="flex flex-wrap items-center gap-2">
-        <span className="t-meta text-ink-muted">{caption}</span>
-        <Tag>{tag}</Tag>
-      </figcaption>
+    <figure className={`bg-ground-raised border border-line p-2 ${className}`}>
+      <div className="bg-ground-inset" style={{ aspectRatio: DIARY_PHOTOS[name].ratio }}><Photo name={name} /></div>
+      {caption && <figcaption className="t-body-sm text-ink mt-2">{caption}</figcaption>}
     </figure>
   );
 }
 
-const body = "t-body";
+/** Prints of different shapes, packed in two columns. */
+const Cluster = ({ children }: { children: ReactNode }) => <div className="columns-2 gap-4 *:break-inside-avoid *:mb-4">{children}</div>;
 
 export default function StackedDiary() {
   const [beat, setBeat] = useState(0);
-  // Which beat is on screen: the last one whose top has passed the middle of the screen.
+  // Which chapter is on screen: the last one whose top has passed the middle of the screen.
   useEffect(() => {
     const els = [...document.querySelectorAll<HTMLElement>("#about [data-beat-section]")];
     const io = new IntersectionObserver(
@@ -88,137 +85,150 @@ export default function StackedDiary() {
     return () => io.disconnect();
   }, []);
   const jump = (i: number) => document.getElementById(`diary-beat-${i}`)?.scrollIntoView({ behavior: "auto", block: "start" });
+  const { first, years, clubs, courtyard, hands, unapologetic: u, twenty, yours } = P;
 
   return (
     <div id="about" className="relative">
       <MarginPen draw="full" />
       {/* the rail: a zero-height sticky strip, so it stays on screen while the diary scrolls past */}
-      <div className="sticky top-[45svh] h-0 z-[20] flex justify-end pr-[6px] pointer-events-none">
+      <div className="sticky top-[40svh] h-0 z-[20] flex justify-end pr-[6px] pointer-events-none">
         <div data-theme={beat === 0 ? "dark" : undefined} className="pointer-events-auto h-fit">
-          <ScrollRail names={BEAT_NAMES} current={beat} onJump={jump} label="Diary beats" tone={beat === 0 ? "feature" : "room"} />
+          <ScrollRail names={BEAT_NAMES} current={beat} onJump={jump} label="Diary chapters" tone={beat === 0 ? "feature" : "room"} />
         </div>
       </div>
-      <ReadPiece />
-      <Beat
+
+      <Chapter
         n={0}
         feature
-        eyebrow="The club, since 2006"
-        title="Founded 2006"
+        eyebrow={`${first.label}, ${first.aside}`}
+        title={first.title}
         visual={
-          <Cover>
-            <span className="t-numeral-year text-[112px]! leading-none block" aria-hidden="true">2006</span>
-          </Cover>
-        }
-      >
-        <p className={body}>{P.beats[0].body}</p>
-      </Beat>
-
-      <Beat
-        n={1}
-        flip
-        eyebrow="Evolution"
-        title="Year by year"
-        visual={
-          <Spread
-            left={
-              <ol className="flex flex-col gap-3 h-full justify-center">
-                {P.evolution.years.map((y, i) => (
-                  <li key={i} className="flex items-baseline gap-3">
-                    <span className="t-numeral text-rose-text shrink-0 w-[4.5rem]">{y.year}</span>
-                    <span className="t-body-sm text-ink-muted">{y.what}</span>
-                  </li>
-                ))}
-              </ol>
-            }
-            right={
-              <div className="h-full flex flex-col justify-end gap-3" aria-hidden="true">
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <span key={i} className="h-px bg-line block" />
-                ))}
-              </div>
-            }
-          />
-        }
-      >
-        <Annotated note="est. 2006">
-          <span className={body}>{P.beats[1].body}</span>
-        </Annotated>
-      </Beat>
-
-      <Beat
-        n={2}
-        eyebrow="The four clubs"
-        title="Pick a bookmark"
-        visual={
-          <Spread
-            left={
-              <p className="t-margin-note text-rose-text h-full flex items-end -rotate-2" aria-hidden="true">
-                one book, four clubs
-              </p>
-            }
-            right={
-              <ul className="flex flex-col gap-3 h-full justify-center">
-                {CLUBS.map((c, i) => (
-                  <li key={c.slug} style={{ marginLeft: i * 8 }}>
-                    <Link
-                      to={`/sub-clubs/${c.slug}`}
-                      className="lift block bg-ground-inset border border-line-strong rounded-xs px-4 py-2 text-ink no-underline"
-                    >
-                      <span className="t-sub-sm block">{c.name}</span>
-                      <span className="t-meta text-ink-muted block">{P.clubs.lines[i]}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            }
-          />
-        }
-      >
-        <p className={body}>
-          Writers' Guild, Quizzers' Circuit, House of Debaters and Order of Improv. Each has its own page.
-        </p>
-      </Beat>
-
-      <Beat
-        n={3}
-        flip
-        eyebrow="Events"
-        title="Pinned to the pages"
-        visual={
-          <Spread
-            left={<Polaroid rot="-rotate-3" i={0} />}
-            right={<Polaroid rot="rotate-2" i={1} />}
-          />
-        }
-      >
-        <p className={body}>{P.beats[3].body}</p>
-      </Beat>
-
-      <Beat
-        n={4}
-        eyebrow="Member writing"
-        title="In their own words"
-        visual={
-          <div className="relative w-full max-w-[420px] pb-6 pr-6">
-            <div className="absolute left-6 top-6 right-0 bottom-0 bg-ground-inset border border-line rounded-sm" aria-hidden="true" />
-            <div className="relative">
-              <InsetPage title={PH("title of a piece")} author={PH("author")}>
-                {PH("a few lines of member writing, with the author's permission")}
-              </InsetPage>
-            </div>
+          <div className="flex justify-center lg:justify-end">
+            <Cover>
+              <span className="t-numeral-year text-[112px]! leading-none block" aria-hidden="true">2006</span>
+            </Cover>
           </div>
         }
       >
-        <p className={body}>{P.beats[4].body}</p>
-        <button type="button" onClick={openPiece} className="t-label text-ink border-[1.5px] border-line-strong px-4 py-3 mt-6 cursor-pointer">
-          Read the whole piece
-        </button>
-      </Beat>
+        <p>{first.say}</p>
+        <p>{first.body}</p>
+        <p>{first.whoTitle} {first.who.join(", ").toLowerCase()}. {first.why}</p>
+      </Chapter>
 
-      <section id="diary-beat-5" data-beat-section={5} className="py-10 max-lg:py-9 max-md:py-8 px-7 max-md:px-4" aria-label="With Inclusion comes Strength">
+      <Chapter n={1} flip eyebrow={`${years.magazine.year}, ${years.four.year}`} title={years.magazine.title} visual={<Print name="meraki" caption={years.magazine.caption} className="max-w-[340px] mx-auto -rotate-2" />}>
+        <p>{years.magazine.year}. {years.magazine.body}</p>
+        <Say>{years.four.title}</Say>
+        <p>{years.four.year}. {years.four.body} {CLUBS.map((c) => c.name).join(", ")}.</p>
+      </Chapter>
+
+      <Chapter
+        n={2}
+        eyebrow={`${courtyard.label}, ${courtyard.date}`}
+        title={`${courtyard.say} ${courtyard.title}`}
+        visual={
+          <>
+            <div className="grid grid-cols-2 aspect-[20/13] bg-ground-inset mb-4"><Photo name="courtyard-l" /><Photo name="courtyard-r" /></div>
+            <Cluster>
+              <Print name="quizroom" /><Print name="ask" /><Print name="quiz2" /><Print name="moot" /><Print name="argue" />
+            </Cluster>
+          </>
+        }
+      >
+        <p>{courtyard.body}</p>
+        <Say>{courtyard.quiz} {courtyard.debate}</Say>
+      </Chapter>
+
+      <Chapter
+        n={3}
+        flip
+        eyebrow={`${hands.label}, ${hands.year} and ${hands.year2}`}
+        title={hands.title}
+        visual={
+          <Cluster>
+            <Print name="board" caption={hands.board} />
+            <Print name="raised" />
+            <Print name="auditions" caption={hands.auditions} />
+            <Print name="second" caption={hands.second} />
+            <Print name="plant" caption={hands.plant} />
+          </Cluster>
+        }
+      >
+        <Say>{hands.say}</Say>
+        <p>{hands.served.date}. {hands.served.body}</p>
+      </Chapter>
+
+      <Chapter
+        n={4}
+        eyebrow={u.aside}
+        title={u.title}
+        visual={
+          <blockquote className="bg-ground-raised border border-line rounded-sm p-6 max-w-text">
+            <p className="t-h3">{u.quoteBefore} <mark className="bg-transparent text-rose-text">{u.quoteMark}</mark> {u.quoteAfter}</p>
+            <footer className="t-signature text-rose-text text-right mt-5">{u.quoteBy}</footer>
+          </blockquote>
+        }
+      >
+        <Say>{u.say}</Say>
+        <p>{u.body}</p>
+        <p>{u.pieces.join(", ")}: {u.piecesNote}.</p>
+        <Say>{u.free}</Say>
+      </Chapter>
+
+      <Chapter
+        n={5}
+        flip
+        eyebrow={`${twenty.label}, ${twenty.date}`}
+        title={twenty.title}
+        visual={
+          <>
+            <Print name="hall" caption={twenty.caption} className="mb-4" />
+            <Cluster>
+              <Print name="yarn" /><Print name="debate26" /><Print name="popcorn" /><Print name="write" /><Print name="quiz26" />
+            </Cluster>
+            <Print name="everyone" className="mb-4" />
+            <Print name="aud26" caption={twenty.auditions} className="w-1/2" />
+          </>
+        }
+      >
+        <p>{twenty.body}</p>
+        <Say>{twenty.rooms}</Say>
+        <Say>{twenty.after}.</Say>
+        <p>{twenty.next}</p>
+      </Chapter>
+
+      {/* the four clubs, in words only */}
+      <section id="diary-beat-6" data-beat-section={6} aria-label={clubs.label} className="py-10 max-lg:py-9 max-md:py-8 px-7 max-md:px-4 max-w-container-max mx-auto">
+        <ul className="grid grid-cols-2 max-md:grid-cols-1 gap-x-gutter gap-y-9">
+          {CLUBS.map((c, i) => (
+            <li key={c.slug} className="flex flex-col gap-4 items-start max-w-text">
+              <h2 className="t-h2">{clubs.verbs[i]}</h2>
+              <Say>{clubs.say[i]}</Say>
+              <p className="t-body">{clubs.about[i]}</p>
+              <span data-theme="light"><Bookmark i={i} className="text-[24px] pl-4 pr-8 py-3" /></span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <Chapter
+        n={7}
+        flip
+        eyebrow={yours.label}
+        title={yours.title}
+        visual={
+          <div aria-hidden="true" className="flex flex-col gap-6 py-6">
+            {[0, 1, 2, 3, 4].map((i) => <span key={i} className="h-px bg-line-strong block" />)}
+          </div>
+        }
+      >
+        <p>{yours.body}</p>
+        <Link to="/join" className="t-label text-ink border-[1.5px] border-line-strong px-4 py-3 no-underline">{yours.join}</Link>
+      </Chapter>
+
+      <section id="diary-beat-8" data-beat-section={8} className="py-10 max-lg:py-9 max-md:py-8 px-7 max-md:px-4" aria-label={P.close}>
         <div className="max-w-container-wide mx-auto lg:pl-[16.66%]">
           <Reveal>
-            <p className="t-write-en">With Inclusion comes Strength</p>
+            <p className="t-write-en">{P.close}</p>
           </Reveal>
         </div>
       </section>

@@ -6,9 +6,9 @@ const DiaryStage = lazy(() => import("./DiaryStage"));
 const StackedDiary = lazy(() => import("./StackedDiary"));
 
 // The Club Diary picks its layout from the visitor's setup:
-//   stage: wide screens with motion allowed: the pinned 3D scene (camera, pen line, spotlight, cursor)
+//   stage: wide screens with motion allowed: the pinned 3D scene (camera, thread, cursor)
 //   phone: under 768px: the same scene, set in larger type and filmed a page at a time (see DiaryStage)
-//   still: reduced motion (any width): six ordinary stacked sections, nothing moves, the pen line is drawn
+//   still: reduced motion (any width): ordinary stacked sections, nothing moves, the thread is drawn
 type Mode = "stage" | "phone" | "still";
 
 const read = (): Mode =>
@@ -43,7 +43,7 @@ export default function Diary() {
     <>
       <SkipDiary />
       {/* the fallback holds the stage's height so nothing below jumps when the layout arrives */}
-      <Suspense fallback={<section id="about" className={mode === "stage" ? "h-[1180svh]" : mode === "phone" ? "h-[1640svh]" : "min-h-[100svh]"}><div className="sticky top-0 h-[100svh]"><Skeleton path="diary" /></div></section>}>
+      <Suspense fallback={<section id="about" className={mode === "still" ? "min-h-[100svh]" : "h-[2330svh]"}><div className="sticky top-0 h-[100svh]"><Skeleton path="diary" /></div></section>}>
         {/* keyed: crossing 768px builds the scene afresh, since the pages themselves are laid out differently */}
         {mode === "still" ? <StackedDiary /> : <DiaryStage key={mode} phone={mode === "phone"} />}
       </Suspense>

@@ -56,7 +56,7 @@ export function follow(x: number, v: number, to: number, w: number, dt: number):
 // ---------- the page ----------
 
 const SLANT = 80; // the last hinge leans this many units either way, top to bottom: the bottom corner bends first
-const OVER = 240; // things that reach past the page (the bookmark tabs)
+const OVER = 240; // things that reach past the page
 const DRAG = 0.085; // degrees of trail per degree a second
 const MAX_DRAG = 46;
 
@@ -70,6 +70,7 @@ type Leaf = {
   strips: Strip[][]; // [front, back], built just before they are needed
   bent: boolean[]; // [front, back]: a side that faces away is laid straight and then left alone
   roots: HTMLElement[];
+  pens: [real: SVGElement, copies: SVGElement[]][]; // the lines of the thread on its two sides
   angles: number[];
   last: number;
   drag: number;
@@ -91,7 +92,8 @@ function cut(face: HTMLElement, back: boolean, n: number): [HTMLElement, Strip[]
   const copy = page.cloneNode(true) as HTMLElement;
   copy.style.visibility = "";
   copy.querySelectorAll<HTMLElement>("[id]").forEach((e) => e.removeAttribute("id"));
-  copy.querySelectorAll<HTMLElement>("[data-focus]").forEach((e) => { e.style.filter = e.style.opacity = ""; e.removeAttribute("data-focus"); e.setAttribute("data-soft", e.dataset.tier!); });
+  copy.querySelectorAll("img").forEach((e) => { e.loading = "eager"; }); // the page has fetched it: a lazy copy would come up empty for a frame
+  copy.querySelectorAll<HTMLElement>("[data-focus]").forEach((e) => { e.style.filter = e.style.opacity = ""; e.removeAttribute("data-focus"); e.dataset.soft = ""; });
   Object.assign(copy.style, { position: "absolute", top: "0", width: `${w}px`, height: `${h}px`, [back ? "paddingRight" : "paddingLeft"]: `${pad}px`, boxSizing: "border-box" });
 
   const lean = (k: number) => (k === 0 || k === n ? 0 : (SLANT * k) / n);
@@ -149,11 +151,12 @@ export function createPaper(book: HTMLElement, angle: (leaf: HTMLElement) => num
   const board = els[0];
   const leaves: Leaf[] = els.slice(1).map((el, i) => ({
     el,
-    z: 7 - i,
-    curl: 52 + [6, -8, 9, 0, 4, -3][i], // no two sheets curl quite alike: the years fan out
+    z: els.length - i, // as in DiaryBook
+    curl: 52 + [6, -8, 9, 0, 4, -3][i % 6], // no two sheets curl quite alike: the years fan out
     faces: [...(el.firstElementChild as HTMLElement).children] as HTMLElement[],
     casts: ["r", "l"].map((s) => book.querySelector<HTMLElement>(`.diary-cast[data-leaf="${i + 1}"][data-side="${s}"]`)!),
     strips: [],
+    pens: [],
     bent: [false, false],
     roots: [],
     angles: Array(n).fill(0),
@@ -177,13 +180,21 @@ export function createPaper(book: HTMLElement, angle: (leaf: HTMLElement) => num
     l.faces[f].append(root);
     l.roots.push(root);
     l.strips.push(strips);
+    const copies = [...root.querySelectorAll<SVGElement>("[data-ink]")];
+    const real = [...l.faces[f].firstElementChild!.querySelectorAll<SVGElement>("[data-ink]")];
+    real.forEach((e, k) => l.pens.push([e, copies.filter((_, c) => c % real.length === k)]));
     lay(l);
   };
-  const drop = (l: Leaf) => { l.faces.forEach((f) => f.removeAttribute("data-warm")); l.roots.forEach((r) => r.remove()); l.roots = []; l.strips = []; };
+  const drop = (l: Leaf) => { l.faces.forEach((f) => f.removeAttribute("data-warm")); l.roots.forEach((r) => r.remove()); l.roots = []; l.strips = []; l.pens = []; };
   const straighten = (l: Leaf, f: number) => {
     l.bent[f] = false;
     l.strips[f]?.forEach((s) => { s.box.style.transform = ""; s.dusk.forEach((d) => { d.style.opacity = ""; }); });
   };
+  // The thread goes on growing while its page bends: the copies follow the real one.
+  const ink = (l: Leaf) => l.pens.forEach(([real, copies]) => {
+    const now = real.style.strokeDashoffset;
+    if (copies[0].style.strokeDashoffset !== now) copies.forEach((c) => { c.style.strokeDashoffset = now; });
+  });
   const show = (l: Leaf, on: boolean) => {
     l.on = on;
     l.faces.forEach((f) => f.toggleAttribute("data-bending", on));
@@ -251,6 +262,7 @@ export function createPaper(book: HTMLElement, angle: (leaf: HTMLElement) => num
         }
         while (l.strips.length < 2) build(l);
         if (!l.on) show(l, true);
+        ink(l);
         shape(l.angles, now, l.drag, bounce, l.curl);
         if (before !== boardAngles || lid < 179) keepBehind(l.angles, before);
         before = l.angles;

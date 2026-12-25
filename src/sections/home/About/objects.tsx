@@ -1,51 +1,25 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
-import { motion, useReducedMotion } from "motion/react";
-import Tag from "@/components/Tag";
-import TextHighlighter, { type TextHighlighterRef } from "@/components/fancy/text/text-highlighter";
-import Typewriter from "@/components/fancy/text/typewriter";
-import { SPRING } from "@/lib/motion";
 import { CLUBS } from "@/content/clubs";
-import { PLACEHOLDER as P } from "@/content/placeholders";
+import { DIARY_PHOTOS, PLACEHOLDER as P, type DiaryPhoto } from "@/content/placeholders";
 
-// Physical things in the diary: tape, a hanging tag, stat boxes, a stamp, polaroids, torn pages,
-// bookmark tabs and a card tucked into the spine. All in book units (the camera's close-up = 1:1),
-// all from design-system tokens: they sit on the paper's light-theme islands.
+// Physical things in the diary: photo prints, tape, bookmarks, paper slips and torn sheets.
+// All in book units (the camera's close-up = 1:1), all from design-system tokens on the paper's light-theme islands.
 
-// A small seeded random, so hand-drawn shapes are the same on every visit.
+// A small seeded random, so hand-made shapes are the same on every visit.
 function rand(seed: number) {
   let s = seed;
   return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 }
 
-/** A rectangle drawn by hand: each side bows a little and the stroke overshoots its start. */
-function handRect(w: number, h: number, seed: number, wobble = 7) {
-  const r = rand(seed);
-  const j = () => (r() - 0.5) * wobble;
-  const c = [
-    [j(), j()],
-    [w + j(), j()],
-    [w + j(), h + j()],
-    [j(), h + j()],
-  ];
-  const mid = (a: number[], b: number[]) => `${(a[0] + b[0]) / 2 + j()} ${(a[1] + b[1]) / 2 + j()}`;
-  let d = `M ${c[0][0] - 6} ${c[0][1] + 3}`;
-  for (let i = 0; i < 4; i++) d += ` Q ${mid(c[i], c[(i + 1) % 4])} ${c[(i + 1) % 4][0]} ${c[(i + 1) % 4][1]}`;
-  return d + ` L ${c[1][0] * 0.04} ${c[0][1] - 2}`;
-}
-
-/** A clip-path that tears one or both vertical edges of a sheet. */
-function tornEdges(seed: number, left = true, right = false) {
+/** A clip-path that tears one or both vertical edges of a sheet. `steps`: how many bites down its height. */
+function tornEdges(seed: number, left = true, right = false, steps = 26) {
   const r = rand(seed);
   const pts: string[] = [];
-  const steps = 26;
   for (let i = 0; i <= steps; i++) pts.push(`${right ? 100 - r() * 2.4 : 100}% ${(i / steps) * 100}%`);
   for (let i = steps; i >= 0; i--) pts.push(`${left ? r() * 2.4 : 0}% ${(i / steps) * 100}%`);
   return `polygon(${pts.join(",")})`;
 }
-
-/** Marks an element as part of a depth-of-field group (see FOCUS in beats.ts): the camera brings it into focus. */
-export const near = (id: string, tier: "near" | "mid" = "near") => ({ "data-focus": id, "data-tier": tier });
 
 const at = (x: number, y: number, rot = 0, extra?: CSSProperties): CSSProperties => ({
   position: "absolute",
@@ -55,216 +29,147 @@ const at = (x: number, y: number, rot = 0, extra?: CSSProperties): CSSProperties
   ...extra,
 });
 
+/** One of the club's photos, filling its box. */
+export function Photo({ name, className = "" }: { name: DiaryPhoto; className?: string }) {
+  const { full, alt } = DIARY_PHOTOS[name];
+  const set = (ext: string) => (full ? [700, 1300] : [420, 840]).map((w) => `/diary/${name}-${w}.${ext} ${w}w`).join(", ");
+  const sizes = full ? "(max-width: 767px) 140vw, 45vw" : "(max-width: 767px) 75vw, 25vw";
+  return (
+    <picture>
+      <source type="image/avif" srcSet={set("avif")} sizes={sizes} />
+      {/* lazy: nothing is fetched until the diary is near. sync: a page never shows up before its photo is decoded */}
+      <img src={`/diary/${name}-${full ? 700 : 420}.webp`} srcSet={set("webp")} sizes={sizes} alt={alt} loading="lazy" decoding="sync" draggable={false} className={`block w-full h-full object-cover ${className}`} />
+    </picture>
+  );
+}
+
 /** A strip of tape. On paper it is the paper's inset grey with a hairline edge. */
-function Tape({ x, y, w = 150, rot = -6 }: { x: number; y: number; w?: number; rot?: number }) {
+export function Tape({ x, y, w = 150, rot = -6 }: { x: number; y: number; w?: number; rot?: number }) {
   return <span aria-hidden="true" className="bg-ground-inset border border-line" style={at(x, y, rot, { width: w, height: 44, opacity: 0.92 })} />;
 }
 
-/** A tag hanging on a string from the top of the page, with one big number. */
-export function HangTag({ x, y }: { x: number; y: number }) {
+/** A photo print, sewn to the page at its two top corners, with a handwritten caption under it. */
+export function Print({ name, x, y, w, rot = 0, caption }: { name: DiaryPhoto; x: number; y: number; w: number; rot?: number; caption?: string }) {
   return (
-    <div style={at(x, 0, 0)} {...near("tag")}>
-      <svg aria-hidden="true" width="200" height={y + 40} className="absolute left-[60px] top-0 overflow-visible">
-        <path d={`M 100 0 C 80 ${y * 0.4}, 130 ${y * 0.7}, 100 ${y + 30}`} fill="none" stroke="var(--line-strong)" strokeWidth="2" />
-      </svg>
-      <div
-        className="relative bg-ground-raised border-[1.5px] border-line-strong rounded-sm px-[40px] pt-[64px] pb-[40px] w-[400px]"
-        style={{ top: y, transform: "rotate(6deg)", clipPath: "polygon(18% 0, 82% 0, 100% 12%, 100% 100%, 0 100%, 0 12%)" }}
-      >
-        <span aria-hidden="true" className="absolute left-1/2 top-[24px] -translate-x-1/2 w-[22px] h-[22px] rounded-pill border-[3px] border-line-strong" />
-        <p className="font-antic-slab text-[20px] max-md:text-[30px] tracking-[0.12em] uppercase text-ink-muted">{P.evolution.tag.label}</p>
-        <p className="font-antic-slab text-[72px] leading-none text-rose mt-[12px] whitespace-nowrap">{P.evolution.tag.count}</p>
-        <p className="font-antic-slab text-[22px] max-md:text-[32px] tracking-[0.12em] uppercase text-ink mt-[16px]">{P.evolution.tag.what}</p>
+    <figure className="bg-ground-raised border border-line p-[14px]" style={at(x, y, rot, { width: w })}>
+      <div className="bg-ground-inset" style={{ aspectRatio: DIARY_PHOTOS[name].ratio }}><Photo name={name} /></div>
+      {caption && <figcaption className="font-handlee text-[30px] max-md:text-[42px] leading-[1.15] text-ink mt-[12px]">{caption}</figcaption>}
+      {[-8, w - 34].map((sx, k) => (
+        <span key={sx} aria-hidden="true" className="bg-rose rounded-pill" style={at(sx, 6, k ? 45 : -45, { width: 42, height: 6 })} />
+      ))}
+    </figure>
+  );
+}
+
+// ---------- the bookmarks ----------
+
+/** Each club's, in the fixed order of content/clubs: the ribbon, and the writing on it. */
+const RIBBONS = [
+  { background: "var(--rose)", color: "var(--on-rose)" },
+  { background: "var(--leaf)", color: "var(--on-leaf)" },
+  { background: "var(--ground-feature)", color: "var(--ink-on-feature)" },
+  { background: "var(--foil)", color: "var(--ink)" },
+];
+
+const NOTCH = "polygon(0 0, 100% 0, calc(100% - 20px) 50%, 100% 100%, 0 100%)"; // a cut ribbon end
+const FLAG_Y = [640, 775, 910, 1045]; // where each club's bookmark sticks out of the book, top to bottom
+const FLAG_H = 110;
+const FLAG_W = 184; // how far it sticks out
+const TUCK = 44; // how much of it is sewn to the page
+
+/** The middle of a club's bookmark: where the thread goes through it. */
+export const flagY = (i: number) => FLAG_Y[i] + FLAG_H / 2;
+
+/**
+ * A club's bookmark, sticking out of its leaf: on the right until the leaf turns, then on the left, like the index tabs of
+ * a real diary. It goes to the club's page. The name in the page itself (Bookmark) is the same link, so this one stays out
+ * of the Tab order.
+ */
+export function Flag({ i, back }: { i: number; back?: boolean }) {
+  const two = CLUBS[i].name.replace(/^(\S+(?: of)?) /, "$1\n");
+  return (
+    <Link
+      to={`/sub-clubs/${CLUBS[i].slug}`}
+      tabIndex={-1}
+      aria-hidden="true"
+      data-theme="light"
+      className="diary-flag absolute flex items-center font-handlee text-[32px] leading-[1.05] whitespace-pre-line no-underline max-md:hidden"
+      data-back={back ? "" : undefined}
+      style={{
+        [back ? "right" : "left"]: 1036 - TUCK, // the leaf is 1036 wide, spine to edge
+        top: FLAG_Y[i],
+        width: FLAG_W + TUCK,
+        height: FLAG_H,
+        ...RIBBONS[i],
+        clipPath: NOTCH,
+        scale: back ? "-1 1" : undefined,
+        pointerEvents: "auto",
+      }}
+    >
+      {/* the cover reaches 20 past the page: the name starts beyond it */}
+      <span className="block w-full" style={back ? { paddingLeft: 30, scale: "-1 1" } : { paddingLeft: TUCK + 28 }}>{two}</span>
+    </Link>
+  );
+}
+
+/** The same bookmark lying in the page, with the club's name on it. */
+export function Bookmark({ i, at: when, className = "", style }: { i: number; at?: number; className?: string; style?: CSSProperties }) {
+  return (
+    <Link
+      to={`/sub-clubs/${CLUBS[i].slug}`}
+      data-at={when}
+      className={`inline-block font-handlee leading-[1.1] no-underline whitespace-nowrap ${className}`}
+      style={{ ...RIBBONS[i], clipPath: NOTCH, ...style }}
+    >
+      {CLUBS[i].name}
+    </Link>
+  );
+}
+
+/** A slip of paper laid on the full-page photo, with writing on it. */
+export function Slip({ x, y, w, rot = -2, children }: { x: number; y: number; w: number; rot?: number; children: ReactNode }) {
+  return (
+    <div style={at(x, y, rot, { width: w, filter: "drop-shadow(0 6px 8px rgb(0 0 0 / 0.45))" })}>
+      <div className="relative bg-ground px-[44px] max-md:px-[34px] py-[26px] text-ink" style={{ clipPath: tornEdges(w, true, true, 9) }}>
+        <span aria-hidden="true" className="diary-fibre absolute inset-0" />
+        <div className="relative">{children}</div>
       </div>
     </div>
   );
 }
 
-const STAT_LOOKS = [
-  { kind: "hand", color: "var(--rose-text)", text: "text-rose-text" },
-  { kind: "dashed", color: "var(--ink-muted)", text: "text-ink-muted" },
-  { kind: "hand", color: "var(--leaf-text)", text: "text-leaf-text" },
-] as const;
-
-/** One count in a hand-made box: solid hand-drawn, dashed, or hand-drawn again, in three inks. */
-export function StatBox({ i, x, y, w = 400, h = 270 }: { i: number; x: number; y: number; w?: number; h?: number }) {
-  const look = STAT_LOOKS[i % 3];
-  const s = P.events.stats[i];
-  return (
-    <div style={at(x, y, i === 1 ? 1.5 : -1.5, { width: w, height: h })} className="p-[32px]" {...near("stats")}>
-      <svg aria-hidden="true" className="absolute inset-0 overflow-visible" width={w} height={h}>
-        {look.kind === "dashed" ? (
-          <rect x="2" y="2" width={w - 4} height={h - 4} fill="none" stroke={look.color} strokeWidth="4" strokeDasharray="16 12" />
-        ) : (
-          <path d={handRect(w, h, 11 + i * 7)} fill="none" stroke={look.color} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-        )}
-      </svg>
-      <p className={`relative font-antic-slab text-[72px] leading-none ${look.text}`}>{s.n}</p>
-      <p className={`relative font-antic-slab text-[20px] max-md:text-[31px] tracking-[0.12em] uppercase mt-[12px] ${look.text}`}>{s.label}</p>
-      <p className={`relative font-handlee text-[28px] max-md:text-[36px] mt-[20px] max-md:mt-[8px] text-right ${look.text}`}>{s.note}</p>
-    </div>
-  );
-}
-
-/** A rubber stamp, slightly crooked. */
-export function Stamp({ x, y, children }: { x: number; y: number; children: ReactNode }) {
-  return (
-    <span
-      className="border-[5px] border-rose text-rose font-antic-slab text-[44px] tracking-[0.14em] uppercase px-[28px] py-[12px] rounded-xs"
-      style={at(x, y, -9, { opacity: 0.88 })}
-      {...near("clubs")}
-    >
-      {children}
-    </span>
-  );
-}
-
-/** A polaroid: an empty frame until the club's own photos arrive (never stock images). */
-export function Polaroid({ x, y, rot, i }: { x: number; y: number; rot: number; i: number }) {
-  const p = P.events.polaroids[i];
-  return (
-    <figure className="bg-ground-raised border border-line p-[20px] pb-[24px] w-[400px] max-md:w-[520px]" style={at(x, y, rot)} {...near("polas")}>
-      <div aria-hidden="true" className="aspect-[5/4] bg-ground-inset" />
-      <figcaption className="mt-[16px] flex items-center justify-between gap-[16px]">
-        <span className="font-antic-slab text-[24px] max-md:text-[34px] tracking-[0.08em] uppercase text-ink">{p.caption}</span>
-        <span className="scale-[1.6] max-md:scale-[2.3] origin-right">
-          <Tag>{p.tag}</Tag>
-        </span>
-      </figcaption>
-      <p className="font-handlee text-[26px] max-md:text-[36px] text-ink-muted mt-[8px]">{p.note}</p>
-      <Tape x={130} y={-22} rot={i ? 4 : -5} />
-    </figure>
-  );
-}
-
-import { openPiece } from "./ReadPiece";
-
-const LINE = `${P.writing.lineBefore} ${P.writing.mark} ${P.writing.lineAfter}`;
-const TYPE_MS = 38; // per character
-
-/**
- * Three torn sheets of member writing, stacked; the top one carries the piece. When beat 5 arrives
- * (`active`) the line types itself once, then its one word is highlighted. The full line is real
- * text for screen readers from the start; reduced motion shows it finished. Tapping the sheet opens
- * the whole piece.
- */
-export function TornStack({ x, y, w = 720, active }: { x: number; y: number; w?: number; active: boolean }) {
-  const still = useReducedMotion();
-  const [typed, setTyped] = useState(false);
-  const mark = useRef<TextHighlighterRef>(null);
-
-  useEffect(() => {
-    if (!active || typed || still) return;
-    const t = setTimeout(() => setTyped(true), 400 + LINE.length * TYPE_MS + 300);
-    return () => clearTimeout(t);
-  }, [active, typed, still]);
-  useEffect(() => {
-    if (typed || still) mark.current?.animate();
-  }, [typed, still]);
-
+/** Three torn sheets, stacked; the top one carries a line from Unapologetic. */
+export function TornQuote({ x, y, w }: { x: number; y: number; w: number }) {
+  const u = P.unapologetic;
   const sheet = "absolute inset-0 bg-ground-raised border border-line";
-  const finished = (
-    <>
-      {P.writing.lineBefore}{" "}
-      <TextHighlighter ref={mark} as="span" triggerType="ref" highlightColor="var(--rose)" className="text-on-rose px-[4px]">
-        {P.writing.mark}
-      </TextHighlighter>{" "}
-      {P.writing.lineAfter}
-    </>
-  );
   return (
-    <div style={at(x, y, 0, { width: w, height: 780 })} {...near("torn")}>
+    <div style={at(x, y, 0, { width: w, height: 700 })}>
       <div className={sheet} style={{ transform: "translate(34px, 30px) rotate(3deg)", clipPath: tornEdges(3, true, true) }} />
       <div className={sheet} style={{ transform: "translate(16px, 14px) rotate(-2deg)", clipPath: tornEdges(5, true, false) }} />
-      <article
-        className={`${sheet} px-[64px] max-md:px-[52px] py-[64px] cursor-pointer`}
-        style={{ clipPath: tornEdges(9, true, false) }}
-        onClick={openPiece}
-        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPiece(); } }}
-        role="button"
-        tabIndex={0}
-        aria-label={`Read the whole piece: ${P.writing.title}`}
-        data-drag=""
-        data-beat="5"
-      >
-        <h3 className="font-handlee text-[52px] leading-[1.15]">{P.writing.title}</h3>
-        <p className="font-antic-slab text-[30px] max-md:text-[36px] leading-[1.6] mt-[32px] min-h-[144px] max-md:min-h-[230px]">
-          <span className="sr-only">{LINE}</span>
-          <span aria-hidden="true">
-            {still || typed ? finished : active ? <Typewriter as="span" text={LINE} speed={TYPE_MS} initialDelay={400} loop={false} cursorClassName="ml-[2px]" /> : null}
-          </span>
+      <blockquote className={`${sheet} px-[64px] max-md:px-[52px] flex flex-col justify-center`} style={{ clipPath: tornEdges(9, true, false) }}>
+        <p className="font-handlee text-[58px] max-md:text-[60px] leading-[1.35]">
+          {u.quoteBefore}{" "}
+          <span className="text-rose-text">{u.quoteMark}</span>{" "}
+          {u.quoteAfter}
         </p>
-        <p className="font-parisienne text-[52px] text-rose-text mt-[64px] text-right">{P.writing.author}</p>
-      </article>
-      <Tape x={290} y={-24} w={170} rot={2} />
-    </div>
-  );
-}
-
-const MotionLink = motion.create(Link);
-
-/**
- * Four bookmark tabs sticking out past the page's outer edge, one per club, in the fixed order.
- * Hover or keyboard focus pulls a tab out and reveals its one line; a click goes to the club.
- */
-export const TAB_Y = [230, 410, 590, 770];
-export const PHONE_TAB_Y = [170, 415, 660, 905];
-/** `phone`: the tabs are wide cards that lie mostly on the page, with their lines always showing (no hover there). */
-export function Tabs({ phone }: { phone?: boolean }) {
-  const [hot, setHot] = useState(-1);
-  return (
-    <ul className="absolute" style={{ left: PAGE_EDGE, top: 0 }} data-beat="3" {...near("tabs")}>
-      {CLUBS.map((c, i) => (
-        <li key={c.slug} className="absolute" style={{ top: (phone ? PHONE_TAB_Y : TAB_Y)[i], left: 0 }}>
-          <MotionLink
-            to={`/sub-clubs/${c.slug}`}
-            className="block bg-ground-raised border-[1.5px] border-line-strong rounded-r-sm pl-[56px] pr-[24px] py-[16px] w-[360px] h-[150px] max-md:pl-[40px] max-md:w-[645px] max-md:h-[200px] max-md:flex max-md:flex-col max-md:justify-center overflow-hidden text-ink no-underline"
-            style={{ marginLeft: phone ? -605 : -120 }}
-            animate={{ x: hot === i && !phone ? 36 : 0 }}
-            transition={SPRING.hover}
-            onPointerEnter={() => setHot(i)}
-            onPointerLeave={() => setHot(-1)}
-            onFocus={() => setHot(i)}
-            onBlur={() => setHot(-1)}
-          >
-            <span className="font-handlee text-[34px] max-md:text-[48px] block leading-tight">{c.name}</span>
-            <motion.span
-              className="font-antic-slab text-[18px] max-md:text-[32px] max-md:leading-[1.25] text-ink-muted block mt-[4px]"
-              initial={false}
-              animate={{ opacity: phone || hot === i ? 1 : 0, y: phone || hot === i ? 0 : 8 }}
-              transition={{ duration: 0.25 }}
-            >
-              {P.clubs.lines[i]}
-            </motion.span>
-          </MotionLink>
-        </li>
-      ))}
-    </ul>
-  );
-}
-const PAGE_EDGE = 1000; // the page's outer edge, in page coordinates
-
-/** A card tucked into the spine, half on the page and half in the gutter. */
-export function SpineCard() {
-  return (
-    <div data-theme="dark" className="diary-spine-card bg-ground-feature text-ink-on-feature rounded-sm px-[40px] py-[32px] w-[460px]" style={at(-90, 230, -5)} {...near("card")}>
-      <p className="font-antic-slab text-[18px] tracking-[0.14em] uppercase whitespace-nowrap">Crescent Literary Society</p>
-      <p className="font-handlee text-[34px] mt-[16px] leading-tight">{P.clubs.card}</p>
+        <footer className="font-parisienne text-[52px] text-rose-text mt-[48px] text-right">{u.quoteBy}</footer>
+      </blockquote>
+      <Tape x={w / 2 - 85} y={-24} w={170} rot={2} />
     </div>
   );
 }
 
 /**
- * Makes a draggable frame reachable from the keyboard: Tab focuses it, Shift+Arrow nudges it (plain
- * arrows still step between beats). A separate offset, so it works alongside the mouse drag above it.
+ * Makes a draggable print reachable from the keyboard: Tab focuses it, Shift+Arrow nudges it (plain arrows still step
+ * between chapters). A separate offset, so it works alongside the mouse drag above it.
  */
-export function NudgeFrame({ i, children }: { i: number; children: ReactNode }) {
+export function NudgeFrame({ label, children }: { label: string; children: ReactNode }) {
   const [d, setD] = useState({ x: 0, y: 0 });
   return (
     <div
       tabIndex={0}
       role="group"
-      aria-label={`Photo frame ${i + 1}. Empty until the club adds photos. Hold Shift and use the arrow keys to move it.`}
+      aria-label={`${label}. Hold Shift and use the arrow keys to move this photo.`}
       className="outline-offset-[6px]"
       style={{ translate: `${d.x}px ${d.y}px` }}
       onKeyDown={(e) => {

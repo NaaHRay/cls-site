@@ -26,20 +26,3 @@ export function Cover({ children, className = "" }: { children?: ReactNode; clas
     </div>
   );
 }
-
-// An open book: two raised pages and a spine. A card gets a fill and a border, never a shadow too.
-// On phones the two pages stack, left over right, with the spine turned into a horizontal rule.
-export function Spread({ left, right, className = "" }: { left?: ReactNode; right?: ReactNode; className?: string }) {
-  return (
-    <div
-      className={`relative grid grid-cols-2 w-full max-w-[560px] aspect-[16/10] bg-ground-raised border border-line rounded-sm max-md:grid-cols-1 max-md:aspect-auto ${className}`}
-    >
-      <span
-        className="absolute inset-y-0 left-1/2 w-px bg-line-strong max-md:inset-x-0 max-md:inset-y-auto max-md:left-0 max-md:top-1/2 max-md:w-auto max-md:h-px"
-        aria-hidden="true"
-      />
-      <div className="p-5 min-w-0 overflow-hidden max-md:min-h-[180px]">{left}</div>
-      <div className="p-5 min-w-0 overflow-hidden max-md:min-h-[180px]">{right}</div>
-    </div>
-  );
-}
