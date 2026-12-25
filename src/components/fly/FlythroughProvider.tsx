@@ -1,26 +1,22 @@
-// The page-change flythrough. A router blocker catches every move between the society's pages (dock, menu,
-// links, back/forward), snapshots the screen, and lets the route change happen under an opaque canvas: the
-// page tilts back into a C-shaped strip (reff/CLS 3D scroll world.html), slides to the target, and flattens
-// into it. Animation loops hold still meanwhile (hold.ts), so both snapshots are exactly what is on screen.
+// The page-change flythrough. A router blocker catches every move between the society's pages (dock, menu, links,
+// back/forward), snapshots the screen, and lets the route change happen under an opaque canvas: the page curls back
+// into a wheel of all the society's pages, the wheel makes three full turns (a fourth if the page is still loading)
+// and the target uncurls off it. The wheel is drawn in a worker (engine.ts, driver.ts), so none of the loading shows.
+// Animation loops hold still meanwhile (hold.ts), so both snapshots are exactly what is on screen.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { canvasDpr } from "@/lib/device";
 import { createPortal, flushSync } from "react-dom";
 import { useBlocker, useLocation, useNavigate, type Blocker } from "react-router";
-import { loadGsap } from "@/lib/gsap";
 import { resetScroll } from "@/lib/smooth";
 import { SECTIONS, flightDistance, sectionIndex } from "@/lib/sections";
-import { TIMING, slideSeconds } from "./math";
+import { preload } from "@/pages/routes";
 import { firstFrameLoads, setHeld } from "./hold";
-import type { Stage, Tile } from "./stage";
+import type { Driver } from "./driver";
+import type { Out } from "./engine";
 import css from "./fly.module.css";
 
-type State = "idle" | "capturing" | "tilting" | "travelling" | "landing";
-type Timeline = ReturnType<Awaited<ReturnType<typeof loadGsap>>["gsap"]["timeline"]>;
-type Flight = {
-  fi: number; ti: number; oldMain: Element | null;
-  from: ImageBitmap; owned: ImageBitmap[]; target?: ImageBitmap;
-  tl?: Timeline; flatAt: number; seen: boolean; ready: boolean; atPause: boolean; degraded: boolean;
-};
+type State = "idle" | "capturing" | "travelling" | "landing";
+type Flight = { fi: number; ti: number; oldMain: Element | null; seen: boolean; sent: boolean; frozen: boolean };
 
 const Ctx = createContext(false);
 /** True from the click to the landing (Layout skips its page fade then). */
@@ -30,19 +26,22 @@ let can: boolean | undefined;
 const canFly = () =>
   (can ??= !matchMedia("(prefers-reduced-motion: reduce)").matches && !!document.createElement("canvas").getContext("webgl2"));
 
-// three.js and the snapshot code are heavy, so they load after the page is up (or at the first flight).
-type Kit = typeof import("./capture") & typeof import("./chrome") & typeof import("./stage");
-let kit: Kit | undefined;
-const loadKit = async () =>
-  (kit ??= Object.assign({}, ...(await Promise.all([import("./capture"), import("./chrome"), import("./stage")]))) as Kit);
-// A snapshot holds the main thread. Where one takes longer than this, the flight costs more than it gives:
-// from then on pages just change.
-const CAPTURE_SLOW_MS = 700;
+// The snapshot code and the wheel load after the page is up (or at the first flight).
+type Kit = typeof import("./capture") & typeof import("./driver");
+let kit: Promise<Kit> | undefined;
+const loadKit = () => (kit ??= Promise.all([import("./capture"), import("./driver")]).then((m) => Object.assign({}, ...m) as Kit));
+
+// A snapshot holds the page's thread. Where one takes longer than this it costs more than it gives, so from then on
+// flights do without: the wheel fades in on the page's skeleton, and out onto the page.
+let captureSlowMs = 450;
+const KIT_LIMIT_MS = 1500;
+const CAPTURE_LIMIT_MS = 1200; // no snapshot by now: do without
+let snapshots = true;
 
 const after = (ms: number) => new Promise<undefined>((r) => setTimeout(() => r(undefined), ms));
 const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
 // Dev-only trace of a flight's steps, read by scripts/fly.e2e.mjs.
-const trace = (msg: string) => { if (import.meta.env.DEV) ((window as unknown as { __flyLog?: string[] }).__flyLog ??= []).push(`${Math.round(performance.now())} ${msg}`); };
+const trace = (msg: string) => { if (import.meta.env.DEV || "__flyLog" in window) ((window as unknown as { __flyLog?: string[] }).__flyLog ??= []).push(`${Math.round(performance.now())} ${msg}`); };
 const SCROLL_KEYS = new Set([" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"]);
 
 // While flying: no scrolling of any kind, and Lenis is told to stay out (stopping Lenis would hide the scrollbar
@@ -64,13 +63,14 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
   const st = useRef<State>("idle");
   const pending = useRef<string | null>(null);
   const flight = useRef<Flight | null>(null);
-  const stage = useRef<Stage | null>(null);
+  const driver = useRef<Promise<Driver> | null>(null);
+  const live = useRef<Driver | null>(null);
+  const drawn = useRef<() => void>(() => {});
   const wrap = useRef<HTMLDivElement>(null);
-  const bg = useRef<HTMLCanvasElement>(null);
   const hud = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const freeze = useRef<"start" | "end" | null>(null);
-  const resized = useRef(false);
+  const textures = useRef(0);
 
   const blocker = useBlocker(
     useCallback(({ currentLocation: a, nextLocation: b }: { currentLocation: { pathname: string }; nextLocation: { pathname: string; search: string; hash: string } }) => {
@@ -86,29 +86,61 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
   blockerRef.current = blocker;
   const proceed = () => { const b = blockerRef.current; if (b.state === "blocked") b.proceed(); };
 
-  function draw(p: { morph: number; scroll: number }) {
-    const s = stage.current!;
-    s.frame(p.scroll, p.morph);
-    kit!.drawChrome(bg.current!.getContext("2d")!, s.view, canvasDpr(2), p.scroll, p.morph, SECTIONS);
-    const on = Math.max(0, Math.min(SECTIONS.length - 1, Math.round(p.scroll / s.view.h)));
-    list.current!.style.opacity = String(p.morph);
-    hud.current!.style.transform = `translateY(${(1 - p.morph) * 100}%)`; // rises with the tilt, sinks with the flatten
-    [...list.current!.children].forEach((li, i) => ((li as HTMLElement).dataset.on = String(i === on)));
+  const say = (text: string) => { hud.current!.textContent = text; hud.current!.dataset.on = String(!!text); };
+  const mark = (i: number) => [...list.current!.children].forEach((li, k) => ((li as HTMLElement).dataset.on = String(k === i)));
+
+  const getDriver = () =>
+    (driver.current ??= loadKit()
+      .then((k) => k.createDriver(wrap.current!, hear))
+      .then((d) => (live.current = d)));
+
+  // What the wheel tells the page.
+  function hear(m: Out) {
+    const f = flight.current;
+    trace(m.type);
+    if (m.type === "drawn") return drawn.current();
+    if (m.type === "failed") {
+      console.warn("flythrough off:", m.why);
+      can = false; // the next moves just happen
+      return abort();
+    }
+    if (!f) return;
+    if (m.type === "flat") {
+      st.current = "landing";
+      hud.current!.dataset.on = list.current!.dataset.on = "false";
+    } else if (m.type === "frozen") f.frozen = true;
+    else if (m.type === "done") {
+      textures.current = m.textures;
+      trace(`wheel ${m.fps} fps, worst frame ${m.worst} ms`);
+      land(f, m.picture);
+    }
   }
 
-  // A flight that can't start (no snapshot in time, no WebGL context) leaves no trace: the move just happens.
+  // A flight that can't start (no WebGL context, say) leaves no trace: the move just happens.
   function abort() {
-    const f = flight.current;
-    flight.current = null;
-    f?.tl?.kill();
-    f?.from.close();
-    f?.owned.forEach((b) => b.close());
-    wrap.current!.dataset.on = "false";
-    blockInput(false);
-    st.current = "idle";
-    setHeld(false);
-    flushSync(() => setFlying(false));
+    if (st.current === "idle") return;
+    live.current?.send({ type: "stop" });
+    done();
     proceed();
+    follow();
+  }
+
+  // The site as it was before the flight: nothing over it, nothing held.
+  function done() {
+    flight.current = null;
+    const w = wrap.current!;
+    w.dataset.on = "false";
+    w.style.transition = w.style.opacity = "";
+    list.current!.dataset.on = "false";
+    hud.current!.dataset.on = "false";
+    blockInput(false);
+    flushSync(() => setFlying(false));
+    setHeld(false);
+    st.current = "idle";
+  }
+
+  // A move asked for mid-flight goes now.
+  function follow() {
     const next = pending.current;
     pending.current = null;
     if (next) navigate(next);
@@ -127,86 +159,64 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
   async function start(fromPath: string, toPath: string) {
     const fi = sectionIndex(fromPath), ti = sectionIndex(toPath);
     st.current = "capturing";
+    // Answer the click at once: the bar rises (a CSS transition, so the snapshot can't hold it up), and the page's
+    // code is asked for now, not when the route changes.
+    say("LOCATING…");
+    preload(toPath);
     flushSync(() => setFlying(true)); // inert now; the old page will also leave without its fade
     setHeld(true); // and its loops freeze, so the snapshot below is the screen
+    await nextFrame();
+
+    // Its code not here yet (a click straight after a slow first load): move now, on the page's skeleton.
+    const tools = await Promise.race([Promise.all([loadKit(), getDriver()]), after(KIT_LIMIT_MS)]);
+    if (st.current !== "capturing") return;
+    if (!tools) return abort();
+    const [{ captureScreen }, d] = tools;
+    const css = getComputedStyle(document.documentElement), v = (n: string) => css.getPropertyValue(n).trim();
+    d.send({ type: "begin", from: fi, to: ti, w: innerWidth, h: innerHeight, dpr: canvasDpr(2), ground: v("--ground"), ink: v("--ink") });
 
     // The screen as it is now: always live (an older snapshot of a moving page jumps back in time on the swap).
-    // Past the limit, no flight.
-    const { captureScreen, cached, titleCard, createStage } = await loadKit();
-    const t0 = performance.now();
-    const live = captureScreen().catch(() => undefined);
-    const from = await Promise.race([live, after(TIMING.captureFailMs)]);
-    if (performance.now() - t0 > CAPTURE_SLOW_MS) can = false; // this flight may still go; the next ones won't
-    if (!from) {
-      live.then((b) => b?.close());
-      return abort();
+    let bitmap: ImageBitmap | null = null;
+    if (snapshots) {
+      const t0 = performance.now();
+      const shot = captureScreen().catch(() => null);
+      bitmap = (await Promise.race([shot, after(CAPTURE_LIMIT_MS)])) ?? null;
+      if (!bitmap) shot.then((b) => b?.close());
+      const took = performance.now() - t0;
+      trace(`snapshot ${Math.round(took)} ms`);
+      if (took > captureSlowMs) snapshots = false;
     }
+    const seamless = !!bitmap;
+    const first = new Promise<void>((r) => (drawn.current = r));
+    d.send({ type: "picture", index: fi, bitmap });
+    await Promise.race([first, after(3000).then(() => { throw new Error("nothing drawn"); })]);
+    if (st.current !== "capturing") return;
 
-    const f: Flight = {
-      fi, ti, from, oldMain: document.getElementById("main"), owned: [],
-      flatAt: 0, seen: false, ready: false, atPause: false, degraded: false,
-    };
+    const f: Flight = { fi, ti, oldMain: document.getElementById("main"), seen: false, sent: false, frozen: false };
     flight.current = f;
-    const tiles: Tile[] = [];
-    const lo = Math.max(0, Math.min(fi, ti) - 1), hi = Math.min(SECTIONS.length - 1, Math.max(fi, ti) + 1);
-    for (let i = lo; i <= hi; i++) {
-      let b = i === fi ? from : cached(SECTIONS[i].id);
-      if (!b) f.owned.push((b = await titleCard(SECTIONS[i])));
-      tiles.push({ index: i, bitmap: b });
+    const w = wrap.current!;
+    if (!seamless) {
+      w.style.opacity = "0";
+      w.style.transition = "opacity .2s";
     }
-
-    const { gsap } = await loadGsap();
-    if (!stage.current) {
-      const c = document.createElement("canvas");
-      wrap.current!.insertBefore(c, list.current); // void canvas, strip, then the list and HUD on top
-      stage.current = createStage(c);
-    }
-    const s = stage.current;
-    s.setTiles(tiles);
-    const VH = s.view.h, dpr = canvasDpr(2);
-    bg.current!.width = Math.round(innerWidth * dpr);
-    bg.current!.height = Math.round(innerHeight * dpr);
-    const p = { morph: 0, scroll: fi * VH };
-    draw(p);
-    wrap.current!.style.opacity = "";
-    wrap.current!.dataset.on = "true";
+    w.dataset.on = "true";
     blockInput(true);
-    st.current = "tilting";
+    mark(fi);
+    // On the screen before the route changes: mounting the page can hold this thread for a second, but by then the
+    // wheel no longer needs it.
+    await nextFrame();
+    if (!seamless) w.style.opacity = "1";
+    await nextFrame();
+    if (!seamless) await after(200);
+    if (flight.current !== f) return;
+    w.style.transition = "";
+    st.current = "travelling";
+    say(`TARGET: ${SECTIONS[ti].label.toUpperCase()}`);
+    mark(ti);
+    list.current!.dataset.on = "true";
+    if (freeze.current !== "start") d.send({ type: "go", freezeEnd: freeze.current === "end" });
+    await nextFrame();
     proceed(); // the target mounts under the cover, held
-
-    const { tilt, flatten, overlap } = TIMING, slide = slideSeconds(Math.abs(ti - fi));
-    const label = SECTIONS[ti].label.toUpperCase();
-    f.flatAt = tilt - overlap + slide - overlap;
-    let last = performance.now(), slow = 0, low = false;
-    const tl = (f.tl = gsap.timeline({
-      paused: true,
-      onUpdate: () => {
-        const now = performance.now();
-        slow = now - last > 25 ? slow + 1 : 0;
-        last = now;
-        if (slow >= 10 && !low) (s.setLowPower(), (low = true));
-        draw(p);
-      },
-      onComplete: () => land(f),
-    }));
-    hud.current!.textContent = "LOCATING…";
-    tl.to(p, { morph: 1, duration: tilt, ease: "power3.inOut" }, 0);
-    tl.call(() => { st.current = "travelling"; hud.current!.textContent = `TARGET: ${label}`; }, [], tilt - overlap);
-    tl.to(p, { scroll: ti * VH, duration: slide, ease: "power2.inOut" }, tilt - overlap);
-    // Flatten only onto the real target: wait here for its snapshot, at most 400 ms, then land on what we have.
-    tl.addPause(f.flatAt, () => {
-      trace(`pause reached ready=${f.ready}`);
-      f.atPause = true;
-      if (f.ready) return void requestAnimationFrame(() => tl.resume()); // already in: a one-frame hold
-      setTimeout(() => {
-        trace(`pause timer ready=${f.ready} current=${flight.current === f}`);
-        if (flight.current === f && !f.ready) (f.degraded = true), tl.resume();
-      }, 400);
-    });
-    tl.call(() => void (st.current = "landing"), [], f.flatAt);
-    tl.to(p, { morph: 0, duration: flatten, ease: "power3.inOut" }, f.flatAt);
-    if (freeze.current === "end") tl.addPause(tl.duration() - 1 / 120);
-    if (freeze.current !== "start") tl.play();
   }
 
   async function captureTarget(f: Flight) {
@@ -215,52 +225,34 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
     resetScroll();
     await document.fonts.ready;
     const imgs = [...document.querySelectorAll<HTMLImageElement>("#main img")].filter((im) => im.getBoundingClientRect().top < innerHeight);
-    // Loads a page registered (hold.ts) get longer: a late snapshot only means the flatten's pause fades instead.
+    // Loads a page registered (hold.ts) get longer: the wheel turns on until they are in, or lands on the skeleton.
     await Promise.all([
       Promise.race([Promise.all(imgs.map((im) => im.decode().catch(() => {}))), after(600)]),
-      Promise.race([firstFrameLoads(), after(1200)]),
+      Promise.race([firstFrameLoads(), after(2500)]),
     ]);
     await nextFrame();
     await nextFrame();
     trace("target capture start");
-    const b = await kit!.captureScreen().catch(() => undefined);
-    trace(`target capture done ok=${!!b} degraded=${f.degraded}`);
-    if (flight.current !== f || f.degraded) return b?.close();
-    if (!b) return; // the pause's timer lands it on the stand-in
-    f.target = b;
-    stage.current?.setBitmap(f.ti, b);
-    f.ready = true;
-    if (f.atPause) f.tl?.resume(); // otherwise the pause sees `ready` when it arrives
+    const b = snapshots && st.current === "travelling" ? await (await loadKit()).captureScreen().catch(() => null) : null;
+    trace(`target capture done ok=${!!b}`);
+    if (flight.current !== f) return b?.close();
+    f.sent = true;
+    live.current?.send({ type: "target", bitmap: b });
   }
 
-  function land(f: Flight) {
-    trace(`complete degraded=${f.degraded}`);
+  function land(f: Flight, picture: boolean) {
     const finish = () => {
-      const w = wrap.current!;
-      w.dataset.on = "false";
-      w.style.transition = w.style.opacity = "";
-      stage.current?.setTiles([]);
-      blockInput(false);
-      flushSync(() => setFlying(false));
-      setHeld(false); // the target's loops start from the frame the flight landed on
+      if (flight.current !== f) return;
+      done(); // the target's loops start from the frame the flight landed on
       dispatchEvent(new CustomEvent("fly:landed", { detail: { id: SECTIONS[f.ti].id } }));
-      const { remember, invalidateAll, keepOnly } = kit!;
-      remember(SECTIONS[f.fi].id, f.from);
-      if (f.target) remember(SECTIONS[f.ti].id, f.target);
-      f.owned.forEach((b) => b.close());
-      if (resized.current) (invalidateAll(), (resized.current = false));
-      else keepOnly([f.ti - 1, f.ti, f.ti + 1].filter((i) => SECTIONS[i]).map((i) => SECTIONS[i].id));
-      flight.current = null;
-      st.current = "idle";
-      const next = pending.current;
-      pending.current = null;
-      if (next) navigate(next);
+      follow();
     };
-    if (!f.degraded) return finish();
+    if (picture) return finish();
+    // It landed on a skeleton: that gives way to the page.
     const w = wrap.current!;
-    w.style.transition = "opacity .15s";
+    w.style.transition = "opacity .3s";
     w.style.opacity = "0";
-    setTimeout(finish, 150);
+    setTimeout(finish, 300);
   }
 
   // A blocked navigation: start a flight, or (mid-flight) drop it; it is already queued as `pending`.
@@ -298,37 +290,21 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
     return () => removeEventListener("keydown", onKey);
   }, [navigate]);
 
-  // New size: old snapshots no longer fit. Mid-flight, wait until it lands.
-  useEffect(() => {
-    let t = 0;
-    const onResize = () => {
-      clearTimeout(t);
-      t = window.setTimeout(() => {
-        if (st.current !== "idle") return void (resized.current = true);
-        kit?.invalidateAll();
-      }, 400);
-    };
-    addEventListener("resize", onResize);
-    return () => (clearTimeout(t), removeEventListener("resize", onResize));
-  }, []);
-
   // Fetch the flight code once the first page has settled, so the first flight starts at once.
   useEffect(() => {
     if (!canFly()) return;
-    const t = setTimeout(() => (window.requestIdleCallback ?? setTimeout)(() => void loadKit()), 3000);
+    const t = setTimeout(() => (window.requestIdleCallback ?? setTimeout)(() => void getDriver().catch(() => {})), 2500);
     return () => clearTimeout(t);
   }, []);
 
-  // Teardown (and StrictMode's test unmount): kill the flight, free the GPU and the snapshots.
+  // Teardown (and StrictMode's test unmount): stop the wheel and free it.
   useEffect(
     () => () => {
-      flight.current?.tl?.kill();
       flight.current = null;
       blockInput(false);
       setHeld(false);
-      const c = stage.current;
-      stage.current = null;
-      if (c) (c.dispose(), wrap.current?.querySelector("canvas:not([data-bg])")?.remove());
+      driver.current?.then((d) => d.dispose(), () => {});
+      driver.current = live.current = null;
     },
     [],
   );
@@ -340,16 +316,15 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
       state: () => st.current,
       freeze: (at: "start" | "end") => void (freeze.current = at),
       release: () => {
+        const at = freeze.current;
         freeze.current = null;
-        const tl = flight.current?.tl;
-        if (tl) (tl.paused() ? tl.resume() : tl.play());
+        live.current?.send(at === "start" ? { type: "go" } : { type: "release" });
       },
-      textures: () => stage.current?.textures() ?? 0,
+      textures: () => textures.current,
+      worker: () => live.current?.worker,
+      snapshots: (on: boolean) => ((snapshots = on), void (captureSlowMs = Infinity)), // and they stay so, however slow
       hold: setHeld, // freeze the page's loops as a click would, for a reference screenshot
-      debug: () => {
-        const f = flight.current;
-        return f && { progress: f.tl?.progress(), paused: f.tl?.paused(), time: f.tl?.time(), flatAt: f.flatAt, ready: f.ready, atPause: f.atPause, degraded: f.degraded, seen: f.seen };
-      },
+      debug: () => flight.current && { ...flight.current, oldMain: undefined },
     };
   }, []);
 
@@ -360,8 +335,7 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
       </div>
       {createPortal(
         <div ref={wrap} className={css.stage} data-fly="stage" data-on="false" aria-hidden="true">
-          <canvas ref={bg} data-bg="" />
-          <ol ref={list} className={css.list} data-fly="list">
+          <ol ref={list} className={css.list} data-fly="list" data-on="false">
             {SECTIONS.map((s) => (
               <li key={s.id}>
                 <i />
@@ -369,10 +343,10 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
               </li>
             ))}
           </ol>
-          <div ref={hud} className={css.hud} data-fly="hud" />
         </div>,
         document.body,
       )}
+      {createPortal(<div ref={hud} className={css.hud} data-fly="hud" data-on="false" aria-hidden="true" />, document.body)}
     </Ctx.Provider>
   );
 }

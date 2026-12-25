@@ -29,4 +29,5 @@ function skeletons(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), skeletons()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+  worker: { format: "es" },
 });
