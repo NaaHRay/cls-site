@@ -2,14 +2,12 @@ import { lazy, Suspense, useEffect, useState } from "react";
 
 // Below the hero, so each layout loads on its own after first paint (only the one in use is fetched).
 const DiaryStage = lazy(() => import("./DiaryStage"));
-const PhoneDiary = lazy(() => import("./PhoneDiary"));
 const StackedDiary = lazy(() => import("./StackedDiary"));
 
 // The Club Diary picks its layout from the visitor's setup:
 //   stage: wide screens with motion allowed: the pinned 3D scene (camera, pen line, spotlight, cursor)
-//   phone: under 768px: a flat book sticky on top, the beats' text stacked below
+//   phone: under 768px: the same scene, set in larger type and filmed a page at a time (see DiaryStage)
 //   still: reduced motion (any width): six ordinary stacked sections, nothing moves, the pen line is drawn
-// Same content in all three; only the staging changes.
 type Mode = "stage" | "phone" | "still";
 
 const read = (): Mode =>
@@ -44,8 +42,9 @@ export default function Diary() {
     <>
       <SkipDiary />
       {/* the fallback holds the stage's height so nothing below jumps when the layout arrives */}
-      <Suspense fallback={<section id="about" className={mode === "stage" ? "h-[1180svh]" : "min-h-[100svh]"} />}>
-        {mode === "stage" ? <DiaryStage /> : mode === "phone" ? <PhoneDiary /> : <StackedDiary />}
+      <Suspense fallback={<section id="about" className={mode === "stage" ? "h-[1180svh]" : mode === "phone" ? "h-[1640svh]" : "min-h-[100svh]"} />}>
+        {/* keyed: crossing 768px builds the scene afresh, since the pages themselves are laid out differently */}
+        {mode === "still" ? <StackedDiary /> : <DiaryStage key={mode} phone={mode === "phone"} />}
       </Suspense>
       {/* where "Skip the diary" lands: the next section goes right after this */}
       <div id="after-diary" tabIndex={-1} />

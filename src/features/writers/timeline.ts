@@ -41,7 +41,7 @@ export function phase(P: number, i: number, n: number): BookPhase {
     approach,
     angle: open * (1 - close),
     tilt: smooth((s - 0.06) / 0.1) * (1 - close),
-    leaves: turned.map((l) => l * (1 - close)),
+    leaves: turned.map((l, k) => l * (1 - close) ** (1 + 0.3 * (k + 1))), // a fan: the top page falls back first
     close,
     exit,
     back,

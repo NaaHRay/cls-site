@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { canvasDpr } from "@/lib/device";
 import IntroCurtain from "@/components/IntroCurtain";
+import { holdDuringFlight } from "@/components/fly/hold";
+import { createSound, cuePlayer } from "@/lib/sound";
 import speaker from "./promo/speaker.webp";
 import mouthBW from "./promo/mouthBW.webp";
 import mouthRed from "./promo/mouthRed.webp";
@@ -12,7 +14,8 @@ import "./debaters.css";
 
 // House of Debaters collage kinetic-typography promo: a 960x540 canvas animation that ends on an interlocking
 // wordmark; hovering each letter pops a debate-format sticker. The drawing code is the authored script, kept
-// as written; it only finds its elements inside this component and stops its loop when the page is left.
+// as written; it only finds its elements inside this component and stops its loop when the page is left. A Sound button
+// turns on effects cued to it: a chattering room, a gavel, a clock, applause.
 export default function DebatersPromo() {
   const rootRef = useRef<HTMLDivElement>(null);
   const [done, setDone] = useState(false);
@@ -31,9 +34,14 @@ export default function DebatersPromo() {
     // is the screen's size, so each scene's background and grain run out to the edges (LW x LH stage units,
     // the stage at ox, oy). Drawn at device resolution, so it stays sharp at any size.
     let LW = W, LH = H, ox = 0, oy = 0, k = 1;
+    // Upright screens: the finished wordmark is drawn larger, to fill the width (Z). Its letters are hit-tested through it.
+    let Z = 1;
+    const TOUCH = matchMedia("(pointer: coarse)").matches;
+    const zoomed = (draw: () => void) => { g.save(); g.translate(W / 2, H / 2); g.scale(Z, Z); g.translate(-W / 2, -H / 2); draw(); g.restore(); };
+    const hint = (col: string, a: number) => { const side = TOUCH && Z === 1, x = side ? 90 - ox / 2 : W / 2, y = H - (Z > 1 ? -20 : side ? 70 : 62), s = Z > 1 ? 30 : 22; word(TOUCH ? "TAP THE LETTERS" : "HOVER THE LETTERS", x, y, s, col, { a }); if (TOUCH) word("SWIPE UP TO GO IN", x, y + s * 1.5, s, col, { a }); };
     const fit = () => {
       const r = cv.getBoundingClientRect(), dpr = canvasDpr(2), s = Math.min(r.width / W, r.height / H) || 1;
-      LW = r.width / s; LH = r.height / s; ox = (LW - W) / 2; oy = (LH - H) / 2; k = s * dpr;
+      LW = r.width / s; LH = r.height / s; ox = (LW - W) / 2; oy = (LH - H) / 2; k = s * dpr; Z = LH > LW ? 1.45 : 1;
       cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
     };
     fit();
@@ -74,7 +82,7 @@ export default function DebatersPromo() {
       else if (kind === "hand") { g.beginPath(); g.roundRect(-12, -4, 24, 22, 6); g.fill(); for (let i = 0; i < 4; i++) { g.beginPath(); g.roundRect(-12 + i * 6.5, -18 + (i === 0 ? 6 : 0), 5, 18, 2.5); g.fill(); } }
       else if (kind === "scroll") { g.strokeRect(-14, -16, 28, 32); for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(-8, -7 + i * 8); g.lineTo(8, -7 + i * 8); g.stroke(); } }
       g.restore(); }
-    function sticker(gi: number, x: number, y: number, age: number) { const G = GEN[gi], k = bk(cl(age / 0.22)); if (k <= 0) return; const fs = 40, tw = wid(G[0], fs), w = tw + 90, h = 66; x = Math.min(W - w / 2 - 10, Math.max(w / 2 + 10, x)); g.save(); g.translate(x, y); g.rotate(-0.05 + Math.sin(gi * 1.7) * 0.05); g.scale(k, k);
+    function sticker(gi: number, x: number, y: number, age: number) { const G = GEN[gi], k = bk(cl(age / 0.22)); if (k <= 0) return; const fs = 40, tw = wid(G[0], fs), w = tw + 90, h = 66; const e = w / 2 + 10 + (W - W / Z) / 2; x = Math.min(W - e, Math.max(e, x)); g.save(); g.translate(x, y); g.rotate(-0.05 + Math.sin(gi * 1.7) * 0.05); g.scale(k, k);
       g.fillStyle = "rgba(0,0,0,.4)"; g.beginPath(); g.roundRect(-w / 2 + 6, -h / 2 + 8, w, h, 12); g.fill(); g.fillStyle = G[1]; g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 12); g.fill();
       const ic = G[1] === RD ? CR : K; icon(G[2], -w / 2 + 38, 0, 36, ic); word(G[0], -w / 2 + 66, 3, fs, ic, { al: "left" }); g.restore(); }
     const END = 11, TOT = END * SLOW;
@@ -107,43 +115,71 @@ export default function DebatersPromo() {
       else if (t < 9.2) { bg(K); const x0 = 110, a = eo(pr(t, 8, 0.2)), b = eo(pr(t, 8.25, 0.2)), c = eo(pr(t, 8.45, 0.22)), d = eo(pr(t, 8.7, 0.22)); const w1 = wid("ARGUE IT.", 170);
         word("ARGUE IT.", x0 - (1 - a) * 500, 170, 170, CR, { al: "left", bx: -(1 - a) * 150, a: cl(a * 2) }); word("THEN", x0 + w1 + 20, 128 + (1 - b) * -150, 64, YL, { al: "left", a: cl(b * 2) });
         const w2 = wid("ARGUE", 190); word("ARGUE", x0 + (1 - c) * 700, 380, 190, RD, { al: "left", bx: (1 - c) * 160, a: cl(c * 2) }); word("THE OTHER", x0 + w2 + 22, 345, 58, CR, { al: "left", a: cl(d * 2), by: (1 - d) * -60 }); word("SIDE.", x0 + w2 + 22, 410, 80, YL, { al: "left", a: cl(d * 2), by: (1 - d) * 60 }); }
-      else { bg(K); const hc = HOV >= 0 ? ({ [RD]: YL, [YL]: RD, [CR]: RD } as Record<string, string>)[GEN[HOV][1]] : YL; const s = bk(pr(t, 9.25, 0.5)); g.fillStyle = hc; g.beginPath(); g.arc(W / 2, H / 2 + 6, Math.max(0, 250 * s), 0, 7); g.fill();
-        const bob = Math.sin(t * 2); img("mouthBW", 66, 66 + bob * 6, 96, { rot: -14, a: eo(pr(t, 10.4, 0.4)) }); img("mouthRed", W - 66, H - 70 - bob * 6, 92, { rot: 12, a: eo(pr(t, 10.55, 0.4)) });
-        fitMark(CR, pr(t, 9.2, 1.6), HOV, HT);
-        if (t >= END) { if (HOV < 0) word("HOVER THE LETTERS", W / 2, H - 22, 22, CR, { a: eo(pr(t, END, 0.5)) * (0.55 + 0.25 * Math.sin(t * 3)) });
-          if (HOV >= 0) { const r = RECTS.find((q) => q.i === HOV); if (r) sticker(HOV, r.x + r.w / 2, Math.max(44, r.y - 40), HT); } } }
+      else { bg(K); const hc = HOV >= 0 ? ({ [RD]: YL, [YL]: RD, [CR]: RD } as Record<string, string>)[GEN[HOV][1]] : YL; const s = bk(pr(t, 9.25, 0.5)); zoomed(() => { g.fillStyle = hc; g.beginPath(); g.arc(W / 2, H / 2 + 6, Math.max(0, 250 * s), 0, 7); g.fill(); });
+        const bob = Math.sin(t * 2); const up = Z > 1; img("mouthBW", up ? W - 190 : 66, (up ? -oy * 0.5 : 66) + bob * 6, up ? 250 : 96, { rot: up ? 14 : -14, a: eo(pr(t, 10.4, 0.4)) }); img("mouthRed", up ? 190 : W - 66, (up ? H + oy * 0.5 : TOUCH ? H * 0.55 : H - 125) - bob * 6, up ? 240 : 92, { rot: up ? -12 : 12, a: eo(pr(t, 10.55, 0.4)) });
+        zoomed(() => { fitMark(CR, pr(t, 9.2, 1.6), HOV, HT);
+        if (t >= END) { if (HOV < 0) hint(TOUCH ? CR : K, eo(pr(t, END, 0.5)) * (0.7 + 0.2 * Math.sin(t * 3)));
+          if (HOV >= 0) { const r = RECTS.find((q) => q.i === HOV); if (r) sticker(HOV, r.x + r.w / 2, Math.max(44, r.y - 40), HT); } } }); }
       g.globalCompositeOperation = "overlay"; g.drawImage(grains[Math.abs(Math.floor(t * 16)) % 4], -ox, -oy, LW, LH); g.globalCompositeOperation = "source-over";
     }
-    let cur = 0, raf = 0, alive = true, finished = false;
-    const t0 = performance.now();
-    function loop(n: number) { try { cur = Math.max(0, (n - t0) / 1000); if (cur >= TOT && !finished) { finished = true; setDone(true); } const r = Math.min(TOT, cur); HT = (n - HS) / 1000; frame(cur >= TOT ? END + (cur - TOT) / SLOW : r / SLOW); } catch (e) { console.error(e); } if (alive) raf = requestAnimationFrame(loop); }
+    const SND = createSound(root.querySelector<HTMLButtonElement>(".sound-btn")!, ({ ctx, out, osc, nz }) => ({
+      // a short spoken "wah": a buzz through two moving vowel bands, its pitch falling like the end of a point
+      voice: (m) => { const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(), d = 0.16; o.type = "sawtooth"; o.frequency.setValueAtTime(150 * m, t); o.frequency.linearRampToValueAtTime(185 * m, t + 0.05); o.frequency.linearRampToValueAtTime(120 * m, t + d);
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1.7, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d); g.connect(out);
+        [[420, 820], [1100, 1500]].forEach(([a, b]) => { const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 6; f.frequency.setValueAtTime(a, t); f.frequency.linearRampToValueAtTime(b, t + 0.07); f.frequency.linearRampToValueAtTime(a, t + d); o.connect(f); f.connect(g); });
+        o.start(t); o.stop(t + d + 0.05); },
+      gavel: () => { osc("triangle", 320, 110, 0.12, 0.95, 0.001); osc("sine", 140, 60, 0.22, 0.7, 0.001); nz("bandpass", 1300, 500, 1.4, 0.06, 0.8, 0.001); nz("lowpass", 700, 200, 0.6, 0.4, 0.12, 0.01, 0.03); },
+      sting: () => [196, 233, 294, 392].forEach((f) => { osc("sawtooth", f, f * 0.98, 0.5, 0.13, 0.01); osc("square", f / 2, 0, 0.4, 0.05, 0.01); }),
+      clock: (m) => { osc("square", 1500 * m, 0, 0.018, 0.16, 0.001); nz("bandpass", 3000 * m, 0, 5, 0.04, 0.6, 0.001); },
+      bell: () => [1, 2.76, 5.4].forEach((r, i) => osc("sine", 830 * r, 0, 1.4 / (i + 1), 0.3 / (i + 1), 0.001)),
+      claps: () => { for (let i = 0; i < 70; i++) { const w = Math.random() ** 1.4 * 2.4; nz("bandpass", 900 + Math.random() * 1500, 0, 1.6, 0.05, 0.75 * (1 - w / 2.8), 0.001, w); } },
+    }), (on) => { if (on && cur < 0.2) { cur = 0; t0 = performance.now(); cues.rewind(); } });
+    const CUES: [number, string, number?][] = [[0.02, "whoosh"], [0.1, "pop"], [0.6, "whoosh"], [0.72, "pop"], [1.9, "gavel"], [1.92, "sting"], [2.3, "ding", 1.2], [2.65, "big"], [3.3, "thump"], [3.63, "thump"], [3.96, "hit"], [4.3, "whoosh"], [4.42, "thump"], [5.3, "big"], [5.45, "gavel"], [6, "whoosh"], [6.92, "bell"],
+      [7, "whoosh"], [7.2, "pop"], [7.2, "voice", 0.8], [7.35, "pop"], [7.35, "voice", 1.3], [7.45, "click"], [7.6, "ding"], [8, "hit"], [8.25, "pop"], [8.45, "whoosh"], [8.5, "hit"], [8.7, "pop"], [8.82, "thump"], [9.2, "big"], [10.4, "voice", 0.8], [10.55, "voice", 1.3], [10.78, "gavel"], [10.92, "gavel"], [10.98, "claps"]];
+    for (let i = 0; i < 6; i++) CUES.push([0.15 + i * 0.075, "voice", 0.75 + (i * 37 % 5) * 0.06], [1.2 + i * 0.11, "voice", i % 2 ? 1.35 : 0.8], [6.03 + i * 0.15, "clock", i % 2 ? 0.75 : 1]); // two mouths arguing; the minute ticking
+    for (let i = 0; i < 13; i++) CUES.push([1.27 + i * 0.024, "tick"]);
+    for (let i = 0; i < 14; i++) CUES.push([4.75 + i * 0.4 / 14, "tick"], [5.6 + i * 0.3 / 14, "tick"]);
+    for (let i = 0; i < 7; i++) CUES.push([9.24 + i * 0.064, "tick"]);
+    for (let i = 0; i < 8; i++) CUES.push([9.72 + i * 0.056, "thump"]);
+    for (let b = 4.5; b < 10.5; b += 0.5) if (b < 5.75 || b >= 7) CUES.push([b, "kick"], [b + 0.25, "hat"]);
+    const cues = cuePlayer(SND, CUES);
+    let cur = 0, t0 = performance.now(), raf = 0, alive = true, finished = false, held = false, heldAt = 0;
+    let drawn = 0;
+    function loop(n: number) { if (n - drawn < (finished && HOV < 0 ? 30 : 14)) { raf = requestAnimationFrame(loop); return; } drawn = n; try { cur = Math.max(0, (n - t0) / 1000); if (cur >= TOT && !finished) { finished = true; setDone(true); } const r = Math.min(TOT, cur); HT = (n - HS) / 1000; const tb = cur >= TOT ? END + (cur - TOT) / SLOW : r / SLOW; cues.at(tb); frame(tb); } catch (e) { console.error(e); } if (alive && !held) raf = requestAnimationFrame(loop); }
     // Pointer to stage units: through the screen-sized canvas, then back by the centred stage's offset.
-    function pick(ev: MouseEvent | TouchEvent) { if (cur < TOT) return; const r = cv.getBoundingClientRect(), p = "touches" in ev ? ev.touches[0] : ev, x = (p.clientX - r.left) / r.width * LW - ox, y = (p.clientY - r.top) / r.height * LH - oy; const h = RECTS.find((q) => x >= q.x - 3 && x <= q.x + q.w + 3 && y >= q.y && y <= q.y + q.h); const ni = h ? h.i : -1; if (ni !== HOV) { HOV = ni; HS = performance.now(); } cv.style.cursor = ni >= 0 ? "pointer" : "default"; }
+    function pick(ev: MouseEvent | TouchEvent) { if (cur < TOT) return; const r = cv.getBoundingClientRect(), p = "touches" in ev ? ev.touches[0] : ev, x = ((p.clientX - r.left) / r.width * LW - ox - W / 2) / Z + W / 2, y = ((p.clientY - r.top) / r.height * LH - oy - H / 2) / Z + H / 2; const h = RECTS.find((q) => x >= q.x - 3 && x <= q.x + q.w + 3 && y >= q.y && y <= q.y + q.h); const ni = h ? h.i : -1; if (ni !== HOV) { HOV = ni; HS = performance.now(); if (ni >= 0) { SND.play("pop"); SND.play("voice", 0.7 + (ni * 5 % 8) * 0.12); } } cv.style.cursor = ni >= 0 ? "pointer" : "default"; }
     const onLeave = () => { HOV = -1; };
     // While the curtain is away the loop rests; it comes back on the finished wordmark, letters live.
     shownRef.current = (shown) => {
+      SND.rest(!shown);
       if (!shown) { alive = false; cancelAnimationFrame(raf); return; }
       HOV = -1;
       if (!alive) { alive = true; raf = requestAnimationFrame(loop); }
     };
     cv.addEventListener("mousemove", pick); cv.addEventListener("touchstart", pick, { passive: true }); cv.addEventListener("mouseleave", onLeave);
     raf = requestAnimationFrame(loop);
+    // A page-change flight is on screen: finish the frame being drawn and stop, then carry on from it (fly/hold.ts).
+    const unhold = holdDuringFlight(
+      () => { held = true; heldAt = performance.now(); },
+      () => { held = false; t0 += performance.now() - heldAt; cancelAnimationFrame(raf); if (alive) raf = requestAnimationFrame(loop); },
+    );
     // dev only: pin the promo to one moment (animation seconds) for screenshots
     if (import.meta.env.DEV) (window as unknown as { __db?: (t: number) => void }).__db = (t) => { alive = false; cancelAnimationFrame(raf); frame(t); };
     if (document.fonts && document.fonts.load) document.fonts.load("100px Anton").catch(() => {});
 
     return () => {
-      alive = false; cancelAnimationFrame(raf); shownRef.current = undefined;
-      ro.disconnect();
+      unhold(); alive = false; cancelAnimationFrame(raf); shownRef.current = undefined;
+      ro.disconnect(); SND.close();
       cv.removeEventListener("mousemove", pick); cv.removeEventListener("touchstart", pick); cv.removeEventListener("mouseleave", onLeave);
     };
   }, []);
 
   return (
     <IntroCurtain done={done} onShownChange={(shown) => shownRef.current?.(shown)} className="db-promo">
-      <div ref={rootRef} className="h-full">
+      <div ref={rootRef} className="relative h-full">
         <h2 className="sr-only">Animated collage-style kinetic typography promo for the House of Debaters that ends on an interlocking wordmark; hovering each letter pops a debate format sticker.</h2>
         <canvas width={960} height={540} />
+        <button type="button" className="sound-btn absolute right-4 bottom-4" aria-pressed="false">Sound: off</button>
       </div>
     </IntroCurtain>
   );

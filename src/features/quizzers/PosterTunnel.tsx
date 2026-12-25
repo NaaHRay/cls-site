@@ -4,7 +4,8 @@
  * Assets: public/tunnel/atlas0.jpg, atlas1.jpg, atlas2.jpg
  */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { canvasDpr } from "@/lib/device";
+import { canvasDpr, lowPower } from "@/lib/device";
+import { createSound } from "@/lib/sound";
 import { firstFrameNeeds, holdDuringFlight } from "@/components/fly/hold";
 import { useNavigate } from "react-router";
 import * as THREE from "three";
@@ -36,7 +37,7 @@ export default function PosterTunnel({
   fullscreen = true,
   captureScroll = true,
   title = "Keep going.",
-  subtitle = "Move to steer. Scroll to fly forward or back.",
+  subtitle = matchMedia("(pointer: coarse)").matches ? "Drag to steer. Swipe to fly forward or back." : "Move to steer. Scroll to fly forward or back.",
   className,
 }: Props) {
   const navigate = useNavigate();
@@ -159,7 +160,7 @@ export default function PosterTunnel({
       renderer.setSize(W, H, false);
       const w = Math.floor(W * DPR), h = Math.floor(H * DPR);
       [rtS, F0, F1].forEach((r) => r && r.dispose());
-      rtS = mkRT(w, h, 4); F0 = mkRT(w, h, 0); F1 = mkRT(w, h, 0);
+      rtS = mkRT(w, h, lowPower ? 0 : 4); F0 = mkRT(w, h, 0); F1 = mkRT(w, h, 0);
       holeMat.uniforms.uRes.value.set(w, h); blitMat.uniforms.uAsp.value = W / H;
     };
     resize();
@@ -195,6 +196,30 @@ export default function PosterTunnel({
       for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4]; const c = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]); if (c === 0) continue; const n = c > 0 ? 1 : -1; if (sg === 0) sg = n; else if (n !== sg) return false; }
       return true;
     };
+    /* sound: air and a low hum that rise with the speed and lean with the bends, a note for each ring flown through
+       (up the scale going forward, down going back), and a pluck on the poster under the pointer */
+    let fly = (_v: number, _pan: number) => {}, ringAt = 0, noteAt = 0, note = 0, soundAt = 0, popAt: string | null = null;
+    const SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22]; // minor pentatonic, two octaves
+    const SND = createSound(wrap.querySelector<HTMLButtonElement>(".sound-btn")!, ({ ctx, out, noise, osc, nz }) => {
+      const pan = ctx.createStereoPanner(), air = ctx.createBufferSource(), airF = ctx.createBiquadFilter(), airG = ctx.createGain(), humF = ctx.createBiquadFilter(), humG = ctx.createGain();
+      const echo = ctx.createDelay(1), back = ctx.createGain(), wet = ctx.createGain();
+      pan.connect(out); air.buffer = noise; air.loop = true; airF.type = "bandpass"; airF.Q.value = 0.7; airG.gain.value = humG.gain.value = 0;
+      air.connect(airF).connect(airG).connect(pan); air.start();
+      const hums = [55, 55.4, 82.5].map((f) => { const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.connect(humF); o.start(); return o; });
+      humF.type = "lowpass"; humF.Q.value = 2; humF.connect(humG).connect(pan);
+      echo.delayTime.value = 0.32; back.gain.value = 0.42; wet.gain.value = 0.5; echo.connect(back).connect(echo); echo.connect(wet).connect(pan);
+      const glass = (f: number, peak: number) => { const t = ctx.currentTime; [1, 2.01].forEach((r, i) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = i ? "sine" : "triangle"; o.frequency.value = f * r; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak / (1 + i * 2), t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7); o.connect(g); g.connect(pan); g.connect(echo); o.start(t); o.stop(t + 0.8); }); };
+      fly = (sp, lean) => { const t = ctx.currentTime, a = Math.min(1, Math.abs(sp) / 3); airF.frequency.setTargetAtTime(260 + a * 2400, t, 0.12); airG.gain.setTargetAtTime(0.03 + a * 0.4, t, 0.12); humF.frequency.setTargetAtTime(130 + a * 700, t, 0.15); humG.gain.setTargetAtTime(0.09 + a * 0.12, t, 0.2); hums.forEach((o) => o.detune.setTargetAtTime(sp * 160, t, 0.2)); pan.pan.setTargetAtTime(Math.max(-0.8, Math.min(0.8, lean * 1.2)), t, 0.15); };
+      return { ring: (m) => glass(220 * m, 0.13), pluck: (m) => glass(440 * m, 0.2), dive: () => { nz("bandpass", 300, 5000, 0.8, 0.5, 0.6, 0.1); osc("sine", 220, 880, 0.45, 0.35, 0.02); } };
+    });
+    const listen = (now: number, ring: number) => {
+      if (now - soundAt > 50) { soundAt = now; fly(v, sx); }
+      if (ring !== ringAt) {
+        if (now - noteAt > 130) { noteAt = now; note = (note + (ring > ringAt ? 1 : -1) * (1 + Math.floor(hsh(ring, 3) * 2)) + SCALE.length * 2) % SCALE.length; SND.play("ring", 2 ** (SCALE[note] / 12)); }
+        ringAt = ring;
+      }
+      if (hov !== popAt) { popAt = hov; if (hov) SND.play("pluck", 2 ** (SCALE[Math.floor(hsh(...(hov.split("_").map(Number) as [number, number])) * SCALE.length)] / 12)); }
+    };
     let last = performance.now(), t0 = last, lastDir = "", raf = 0;
 
     const frame = (now: number) => {
@@ -227,12 +252,13 @@ export default function PosterTunnel({
         }
       }
       hov = hit;
+      if (SND.on) listen(now, i0);
       if (clickAt) {
         clickAt = false;
         if (hit) {
           const [rs, ks] = hit.split("_").map(Number);
           // Only screens that show a poster open (some cells are left dark).
-          if (hsh(rs, ks + 40) > 0.06) navigateRef.current(posterTarget((((rs * 37 + ks * 53 + Math.floor(hsh(rs, ks) * 11)) % NP) + NP) % NP));
+          if (hsh(rs, ks + 40) > 0.06) SND.play("dive"), navigateRef.current(posterTarget((((rs * 37 + ks * 53 + Math.floor(hsh(rs, ks) * 11)) % NP) + NP) % NP));
         }
       }
       if (hov && !pops.has(hov)) pops.set(hov, 0);
@@ -289,13 +315,13 @@ export default function PosterTunnel({
     // A page-change flight is on screen: hold still, then carry on with the clock moved past the pause.
     let held = false, heldAt = 0;
     const unhold = holdDuringFlight(
-      () => { held = true; heldAt = performance.now(); },
+      () => { held = true; heldAt = performance.now(); fly(0, 0); },
       () => { held = false; if (raf) return; const now = performance.now(); t0 += now - heldAt; last = now; raf = requestAnimationFrame(frame); },
     );
 
     return () => {
       unhold();
-      cancelAnimationFrame(raf); ro.disconnect();
+      cancelAnimationFrame(raf); ro.disconnect(); SND.close();
       wrap.removeEventListener("pointermove", onMove); wrap.removeEventListener("pointerleave", onLeave); wrap.removeEventListener("click", onClick);
       wrap.removeEventListener("wheel", onWheel); wrap.removeEventListener("touchstart", onTS); wrap.removeEventListener("touchmove", onTM);
       window.removeEventListener("keydown", onKey);
@@ -307,17 +333,20 @@ export default function PosterTunnel({
 
   const hud: CSSProperties = { position: "absolute", pointerEvents: "none", fontSize: 13, letterSpacing: ".04em", textShadow: "0 1px 8px #000", color: "#efe6d2" };
   return (
-    <div ref={wrapRef} className={className} data-lenis-prevent
+    <div ref={wrapRef} className={`[--m:20px] max-md:[--m:16px] ${className ?? ""}`} data-lenis-prevent
       style={{ position: fullscreen ? "fixed" : "relative", inset: fullscreen ? 0 : undefined, width: "100%", height: fullscreen ? "100dvh" : "100%", background: "#000", overflow: "hidden", touchAction: "none" }}>
       <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", cursor: "crosshair" }} />
       {noGL && <div style={{ ...hud, inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#9a9285" }}>This tunnel needs WebGL, which this browser has switched off.</div>}
+      {/* phones: a shade behind the words, which cross the brightest posters */}
+      <div className="md:hidden absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(#000b, #0000 18%, #0000 74%, #000c)" }} />
       {/* below the site's NavBar (72px desktop, 56px phones) */}
-      <div className="top-[88px] max-md:top-[72px]" style={{ ...hud, left: 20 }}>{QUIZZERS_NAME}</div>
-      <div className="top-[88px] max-md:top-[72px]" style={{ ...hud, right: 20, color: "#9a9285" }}>{posterCount} posters, no end</div>
-      <div style={{ ...hud, bottom: 18, left: 20 }}>
+      <div className="top-[88px] max-md:top-[72px]" style={{ ...hud, left: "var(--m)" }}>{QUIZZERS_NAME}</div>
+      <div className="top-[88px] max-md:top-[72px]" style={{ ...hud, right: "var(--m)", color: "#c9bfa9" }}>{posterCount} posters, no end</div>
+      <div className="max-md:bottom-[28px]! max-md:text-[15px]!" style={{ ...hud, bottom: 18, left: "var(--m)" }}>
         <h1 style={{ font: "400 clamp(34px,5vw,64px)/1 'Handlee','Segoe Print',cursive", margin: "0 0 6px" }}>{title}</h1>
         <p style={{ margin: 0, color: "#c9bfa9", fontFamily: "'Antic Slab',Georgia,serif" }}>{subtitle}</p>
       </div>
+      <button type="button" className="sound-btn absolute right-[var(--m)] bottom-[44px] max-md:bottom-[60px]" aria-pressed="false">Sound: off</button>
       {/* collides with the subtitle on phones */}
       <div className="max-md:hidden" style={{ ...hud, bottom: 18, right: 20, color: "#9a9285" }}>{dirText}</div>
     </div>

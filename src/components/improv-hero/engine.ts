@@ -5,26 +5,27 @@
 // the first O into the ink colour. Plain Canvas 2D; no dependencies.
 import { canvasDpr } from "@/lib/device";
 
-export type Palette = 0 | 1;
-export type Phase = "intro" | "scroll";
-export type ImprovHero = { destroy(): void; setT(v: number): void; replay(): void; setPalette(p: Palette): void; pause(): void; resume(): void };
-type Opts = { palette?: Palette; reduced?: boolean; onFrame?: (T: number, mode: Phase) => void };
+type Phase = "intro" | "scroll";
+export type ImprovHero = { destroy(): void; setT(v: number): void; pause(): void; resume(): void };
 
-export const INK = ["#262420", "#141110"];
-
-export function createImprovHero(cv: HTMLCanvasElement, opts: Opts = {}): ImprovHero {
+export function createImprovHero(cv: HTMLCanvasElement, reduced: boolean): ImprovHero {
   const g = cv.getContext("2d")!;
-  const PALS = [
-    { bg: "#b8b19f", sh: ["#f5c400", "#6fb0e8", "#0b4fbf", "#3e4e5e", "#6e625a", "#8b8e90"], ink: INK[0] },
-    { bg: "#c9bea6", sh: ["#9e1b2e", "#c8283c", "#141110", "#f5f1ea", "#7a1522", "#141110"], ink: INK[1] },
-  ];
-  let pal = PALS[opts.palette ?? 1];
-  let W, H, dpr;
+  const pal = { sh: ["#9e1b2e", "#c8283c", "#141110", "#f5f1ea", "#7a1522", "#141110"], ink: "#141110" };
+  // phone: the canvas is the whole screen and page scroll plays the exit (improv-hero.module.css); tall: held upright.
+  // The frame is composed in S px from `top`: below the nav bar and above a phone's address bar.
+  const sec = cv.parentElement!;
+  let W = 0, H = 0, S = 0, top = 0, run = 0, hh = 0, dpr = 0, phone = false, tall = false;
   function size() {
-    dpr = canvasDpr(Infinity);
-    W = cv.clientWidth;
-    H = Math.max(340, Math.min(Math.round(W * 0.62), window.innerHeight - 72)); // capped so the whole stage fits one screen (below the 72px top bar)
-    cv.style.height = H + "px";
+    phone = getComputedStyle(cv).position === "sticky";
+    cv.style.height = phone ? "" : Math.max(340, Math.min(Math.round(cv.clientWidth * 0.62), window.innerHeight - 72)) + "px"; // capped so the whole stage fits one screen (below the 72px top bar)
+    const w = cv.clientWidth, h = cv.clientHeight, d = phone ? Math.min(devicePixelRatio || 1, 2) : canvasDpr(2); // weak phones too: at 1x the letters blur
+    run = sec.clientHeight - h;
+    top = phone ? -parseFloat(getComputedStyle(sec).marginTop) : 0;
+    S = phone ? (run > 0 ? run * 2 : h) - top : h;
+    tall = phone && h > w;
+    hh = tall ? Math.min(w * .072, S * .045) : Math.min(w * .05, S * .092);
+    if (w === W && h === H && d === dpr) return; // an address bar hiding also fires resize; keep the frame
+    W = w; H = h; dpr = d;
     cv.width = W * dpr;
     cv.height = H * dpr;
   }
@@ -38,7 +39,7 @@ export function createImprovHero(cv: HTMLCanvasElement, opts: Opts = {}): Improv
   const N = [[0, -1], [1, 0], [0, 1], [-1, 0]];
   const cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), eo = x => 1 - Math.pow(1 - x, 3), ei = x => x * x * x, eio = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
   const elastic = x => x <= 0 ? 0 : x >= 1 ? 1 : Math.pow(2, -9 * x) * Math.sin((x * 8 - .75) * 2.094) + 1;
-  const bm = document.createElement("canvas"), bg_ = bm.getContext("2d");
+  const bm = document.createElement("canvas"), bg_ = bm.getContext("2d"), soft = document.createElement("canvas"), sg_ = soft.getContext("2d"), half = document.createElement("canvas"), hg_ = half.getContext("2d");
   const smk = document.createElement("canvas"); smk.width = 256; smk.height = 160; { const sg = smk.getContext("2d"), r = rng(4242); const im = sg.createImageData(256, 160);
     const oct = (x, y) => { let v = 0, a = .5, f = 1 / 40; for (let o = 0; o < 4; o++) { const X = x * f, Y = y * f, ix = Math.floor(X), iy = Math.floor(Y), fx = X - ix, fy = Y - iy, hsh = (a_, b_) => { const t = Math.sin(a_ * 127.1 + b_ * 311.7 + o * 17) * 43758.5453; return t - Math.floor(t); }, sm = q => q * q * (3 - 2 * q);
       const n = hsh(ix, iy) * (1 - sm(fx)) * (1 - sm(fy)) + hsh(ix + 1, iy) * sm(fx) * (1 - sm(fy)) + hsh(ix, iy + 1) * (1 - sm(fx)) * sm(fy) + hsh(ix + 1, iy + 1) * sm(fx) * sm(fy); v += n * a; a *= .5; f *= 2; } return v; };
@@ -48,8 +49,11 @@ export function createImprovHero(cv: HTMLCanvasElement, opts: Opts = {}): Improv
   const T0 = i => .03 + i * .052, FLY = .085;
   // the free-running clock, read by stateOf (declared before it)
   let T = 0, target = 0, mode: Phase = "intro", last = 0, tm = 0, ty0 = null; const DUR = 13, HOLD = .8;
-  function P(i) { return [POS[i][0] * W, POS[i][1] * H]; }
-  function arcPt(i, m) { const a = P(Math.max(0, i - 1)), b = P(i), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = b[0] - a[0], dy = b[1] - a[1], dl = Math.hypot(dx, dy) || 1, k = TILES[i].arc * Math.max(H * .9, dl);
+  const LAND = POS.map((p, i) => (i === 9 ? [.395, .82] : i === 10 ? [.605, .76] : p)); // a phone on its side: room for the cue between P and R
+  // Upright: x, y, and a step down in half-tiles. Each word also drifts as it zigzags, so it reads across and not as two rows.
+  const TALL = [[.145, .09, 1.2], [.325, .09, 2.7], [.5, .09, .6], [.675, .09, 2.1], [.855, .09, 0], [.37, .365, 0], [.63, .365, .5], [.142, .61, 0], [.285, .61, 2.1], [.43, .61, .6], [.574, .61, 2.7], [.718, .61, 1.2], [.858, .61, 3.3]];
+  function P(i) { const p = (tall ? TALL : phone ? LAND : POS)[i]; return [p[0] * W, top + p[1] * S + (tall ? p[2] * hh : 0)]; }
+  function arcPt(i, m) { const a = P(Math.max(0, i - 1)), b = P(i), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = b[0] - a[0], dy = b[1] - a[1], dl = Math.hypot(dx, dy) || 1, k = TILES[i].arc * Math.max(Math.min(W, H) * .9, dl);
     const cx = mx - dy / dl * k, cy = my + dx / dl * k; const u = 1 - m; return [u * u * a[0] + 2 * u * m * cx + m * m * b[0], u * u * a[1] + 2 * u * m * cy + m * m * b[1]]; }
   function rr(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   function drawTile(t, st, hh) { g.save(); g.translate(st.x, st.y); g.rotate(st.rot); g.scale(st.sx, st.sy);
@@ -88,29 +92,35 @@ export function createImprovHero(cv: HTMLCanvasElement, opts: Opts = {}): Improv
     if (i === 0 && T > .93) { const q = cl((T - .93) / .025); s.sx = 1 + .3 * Math.sin(q * Math.PI); s.sy = 1 - .2 * Math.sin(q * Math.PI); }
     return s; }
   function word(txt, x, y, a, k) { if (a <= 0) return; g.save(); g.globalAlpha = a; g.translate(x, y); g.scale(k, k); g.fillStyle = "#fff1d6"; g.font = "800 " + Math.round(Math.min(W, H) * .045) + "px Montserrat, \"Arial Black\", sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, 0, 0); g.restore(); g.globalAlpha = 1; }
-  function textBlocks(a, hh) { if (a <= 0) return; g.globalAlpha = a; g.fillStyle = "#f4ecdc"; const fs = Math.max(10, Math.round(hh * .3)); g.font = "800 " + fs + "px Montserrat, \"Arial Black\", sans-serif"; g.textAlign = "center"; g.textBaseline = "alphabetic";
-    ["THE IMPROV SUB-CLUB OF", "CRESCENT LITERARY", "SOCIETY"].forEach((l, i) => g.fillText(l, W * .18, H * .47 + i * fs * 1.25));
-    ["NO SCRIPT.", "ONLY THE", "NEXT LINE."].forEach((l, i) => g.fillText(l, W * .8, H * .47 + i * fs * 1.25)); g.globalAlpha = 1; }
+  function textBlocks(a, hh) { if (a <= 0) return; g.globalAlpha = a; g.fillStyle = "#f4ecdc"; const fs = Math.max(phone ? 12 : 10, Math.round(hh * .3)); g.font = "800 " + fs + "px Montserrat, \"Arial Black\", sans-serif"; g.textAlign = "center"; g.textBaseline = "alphabetic";
+    if (tall) { const f = Math.max(12, Math.round(W * .036)); g.font = "800 " + f + "px Montserrat, \"Arial Black\", sans-serif";
+      ["THE IMPROV SUB-CLUB OF", "CRESCENT LITERARY SOCIETY"].forEach((l, i) => g.fillText(l, W / 2, top + S * .5 + i * f * 1.4)); g.fillText("NO SCRIPT. ONLY THE NEXT LINE.", W / 2, top + S * .875); g.globalAlpha = 1; return; }
+    ["THE IMPROV SUB-CLUB OF", "CRESCENT LITERARY", "SOCIETY"].forEach((l, i) => g.fillText(l, W * .18, top + S * .47 + i * fs * 1.25));
+    ["NO SCRIPT.", "ONLY THE", "NEXT LINE."].forEach((l, i) => g.fillText(l, W * .8, top + S * .47 + i * fs * 1.25)); g.globalAlpha = 1; }
 
   // Wheel and touch stay on the canvas only. Lenis listens on the window, so a consumed wheel stops there.
-  const onWheel = (e: WheelEvent) => { if (mode !== "scroll") return; const nt = cl(target + e.deltaY * .00012, HOLD, 1); if (nt !== target) { e.preventDefault(); e.stopPropagation(); target = nt; } };
+  const onWheel = (e: WheelEvent) => { if (phone || mode !== "scroll") return; const nt = cl(target + e.deltaY * .00012, HOLD, 1); if (nt !== target) { e.preventDefault(); e.stopPropagation(); target = nt; } };
   const onTouchStart = (e: TouchEvent) => { ty0 = e.touches[0].clientY; };
-  const onTouchMove = (e: TouchEvent) => { if (mode !== "scroll" || ty0 === null) return; const y = e.touches[0].clientY, nt = cl(target + (ty0 - y) * .0004, HOLD, 1); ty0 = y; if (nt !== target) { e.preventDefault(); e.stopPropagation(); target = nt; } };
+  const onTouchMove = (e: TouchEvent) => { if (phone || mode !== "scroll" || ty0 === null) return; const y = e.touches[0].clientY, nt = cl(target + (ty0 - y) * .0004, HOLD, 1); ty0 = y; if (nt !== target) { e.preventDefault(); e.stopPropagation(); target = nt; } };
+
+  // Phones: the page scrolls natively and its position is the exit. Scrolling mid-intro hurries the chain along.
+  const onScroll = () => { if (!phone || reduced) return; const p = cl(-sec.getBoundingClientRect().top / run); if (mode === "intro" && p < .02) return; mode = "scroll"; target = HOLD + .03 * cl(p * 8) + (.97 - HOLD) * p; }; // the first touch already moves it
 
   function draw() {
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = "#070707"; g.fillRect(0, 0, W, H);
     { const hz = g.createRadialGradient(W * .5, H * .55, 0, W * .5, H * .55, Math.max(W, H) * .75); hz.addColorStop(0, "#1a1918"); hz.addColorStop(1, "#060606"); g.fillStyle = hz; g.fillRect(0, 0, W, H); }
-    const hh = Math.min(W * .05, H * .092);
     let head = 0; for (let i = 0; i < L.length; i++) if (T >= T0(i)) head = i;
     const hs = stateOf(head, T);
     const zoom = 1 + .75 * (1 - eio(cl((T - .05) / .62))), pull = eio(cl((T - .22) / .5));
     let cx = hs.x + (W / 2 - hs.x) * pull, cy = hs.y + (H / 2 - hs.y) * pull, z = zoom;
-    if (T > .84) { const back = eio(cl((T - .84) / .1)); const o = stateOf(0, T); cx = W / 2 + (o.x - W / 2) * back * .6; cy = H / 2 + (o.y - H / 2) * back * .6; z = 1 + back * .35; }
+    if (T > .84) { const back = eio(cl((T - .84) / .1)); const o = stateOf(0, T); cx = W / 2 + (o.x - W / 2) * back * .6; cy = H / 2 + (o.y - H / 2) * back * .6; z = 1 + back * .35;
+      if (phone) { cx = W / 2 + (o.x - hh * .37 - W / 2) * back; cy = H / 2 + (o.y - H / 2) * back; z = 1 + back * .4; } } // straight to where the dive starts
     let dive = 0; if (T > .955) { dive = ei(cl((T - .955) / .045)); const o = P(0), tx = o[0] - hh * .37, ty = o[1]; cx = tx; cy = ty; z = 1.4 + dive * 60; }
     g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (W / 2 - cx * z), dpr * (H / 2 - cy * z));
     const SS = []; for (let i = 0; i < L.length; i++) SS.push(stateOf(i, T));
-    const bw = Math.ceil(W * dpr * .5), bh = Math.ceil(H * dpr * .5); if (bm.width !== bw) bm.width = bw; if (bm.height !== bh) bm.height = bh; /* same result, without reallocating the buffer every frame */ bg_.setTransform(1, 0, 0, 1, 0, 0); bg_.clearRect(0, 0, bm.width, bm.height);
-    const sc2 = .5 * dpr; bg_.setTransform(sc2 * z, 0, 0, sc2 * z, sc2 * (W / 2 - cx * z), sc2 * (H / 2 - cy * z)); bg_.globalCompositeOperation = "lighter";
+    const bs = phone ? .25 : dpr * .5; // beam buffer: pixels per CSS pixel
+    const bw = Math.ceil(W * bs), bh = Math.ceil(H * bs); if (bm.width !== bw) bm.width = bw; if (bm.height !== bh) bm.height = bh; /* same result, without reallocating the buffer every frame */ bg_.setTransform(1, 0, 0, 1, 0, 0); bg_.clearRect(0, 0, bm.width, bm.height);
+    const sc2 = bs; bg_.setTransform(sc2 * z, 0, 0, sc2 * z, sc2 * (W / 2 - cx * z), sc2 * (H / 2 - cy * z)); bg_.globalCompositeOperation = "lighter";
     for (let i = 0; i < SS.length; i++) { const s = SS[i]; if (!s.show || s.lit <= .01) continue;
       const out = Math.atan2(s.y - H * .5, s.x - W * .5), dn = Math.PI / 2, mix_ = .38, ang = Math.atan2(Math.sin(out) * (1 - mix_) + Math.sin(dn) * mix_, Math.cos(out) * (1 - mix_) + Math.cos(dn) * mix_) + BJ[i] * .5 + Math.sin(tm * .15 + i * 1.7) * .07;
       const len = H * 1.25, ca = Math.cos(ang), sa = Math.sin(ang), px_ = -sa, py_ = ca;
@@ -121,7 +131,13 @@ export function createImprovHero(cv: HTMLCanvasElement, opts: Opts = {}): Improv
         bg_.fillStyle = lg; bg_.beginPath(); bg_.moveTo(x0 + px_ * w0, y0 + py_ * w0); bg_.lineTo(x1 + px_ * w1, y1 + py_ * w1); bg_.lineTo(x1 - px_ * w1, y1 - py_ * w1); bg_.lineTo(x0 - px_ * w0, y0 - py_ * w0); bg_.closePath(); bg_.fill(); } }
     bg_.setTransform(1, 0, 0, 1, 0, 0); bg_.globalCompositeOperation = "destination-in"; const ox_ = (tm * 4.6) % smk.width, sw_ = bm.width, sh_ = bm.height;
     bg_.drawImage(smk2, ox_, 0, smk.width, smk.height, 0, 0, sw_, sh_); bg_.globalCompositeOperation = "source-over";
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "lighter"; g.filter = "blur(" + Math.round(9 * dpr) + "px)"; g.drawImage(bm, 0, 0, W * dpr, H * dpr); g.filter = "blur(" + Math.round(2 * dpr) + "px)"; g.drawImage(bm, 0, 0, W * dpr, H * dpr); g.filter = "none"; g.restore();
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "lighter"; soft.width = bw; soft.height = bh; sg_.globalCompositeOperation = "lighter";
+    if (phone) { // no canvas filter on iPhones, and it is dear on others: shrink and stretch for the blur
+      const w1 = bw >> 1, h1 = bh >> 1, w2 = bw >> 2, h2 = bh >> 2; if (half.width !== w1) half.width = w1; if (half.height !== h1) half.height = h1;
+      hg_.globalCompositeOperation = "copy"; hg_.drawImage(bm, 0, 0, w1, h1); hg_.drawImage(half, 0, 0, w1, h1, 0, 0, w2, h2); hg_.drawImage(half, 0, 0, w2, h2, 0, 0, w1, h1);
+      sg_.drawImage(half, 0, 0, bw, bh); sg_.drawImage(bm, 0, 0); g.imageSmoothingQuality = "high";
+    } else { sg_.filter = "blur(" + 4.5 * dpr + "px)"; sg_.drawImage(bm, 0, 0); sg_.filter = "blur(" + dpr + "px)"; sg_.drawImage(bm, 0, 0); }
+    g.drawImage(soft, 0, 0, W * dpr, H * dpr); g.restore(); // blurred at half size: a quarter of the pixels
     g.globalCompositeOperation = "source-over";
     textBlocks(cl((T - .7) / .06) * (1 - cl((T - .84) / .03)), hh);
     g.strokeStyle = "#f1e2c4"; g.lineWidth = 2 / z; g.setLineDash([6 / z, 6 / z]); g.lineDashOffset = -T * 400 / z; g.globalAlpha = .4 * (1 - cl((T - .72) / .1));
@@ -130,42 +146,43 @@ export function createImprovHero(cv: HTMLCanvasElement, opts: Opts = {}): Improv
         for (let k = 0; k <= 16; k++) { const p = arcPt(i, m * k / 16); if (!started) { g.moveTo(p[0], p[1]); started = true; } else if (k === 0) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); } }
       g.stroke(); }
     g.setLineDash([]); g.globalAlpha = 1;
-    for (let i = 1; i < L.length; i++) { const t0 = T0(i), q = (T - t0) / .11; if (q > 0 && q < 1) { const p = arcPt(i, .5); word(i % 2 ? "YES," : "AND", p[0], p[1] - hh * .2, Math.sin(q * Math.PI), .7 + .5 * eo(cl(q * 2))); } }
+    for (let i = 1; i < L.length; i++) { const t0 = T0(i), q = (T - t0) / .11; if (q > 0 && q < 1) { const p = arcPt(i, .5);
+      if (tall) { p[1] += hh * (i === 6 ? 2.6 : -2.2); if (P(i)[1] > P(i - 1)[1]) p[0] = Math.min(p[0] + hh * 2.1, W - hh * 1.6); } // the tosses are short here: keep the word off the tiles
+      word(i % 2 ? "YES," : "AND", p[0], p[1] - hh * .2, Math.sin(q * Math.PI), .7 + .5 * eo(cl(q * 2))); } }
     for (let i = L.length - 1; i >= 0; i--) { const s = SS[i]; if (s.show && s.sx > 0.001) drawTile(TILES[i], s, hh); }
     if (dive > .6) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = pal.ink; g.globalAlpha = cl((dive - .6) / .4); g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
-    if (mode === "scroll") { const ha = (1 - cl((T - HOLD) / .015)) * (.55 + .35 * Math.sin(tm * 3)); if (ha > 0) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = ha; g.fillStyle = "#f4ecdc"; g.font = "800 11px Montserrat, \"Arial Black\", sans-serif"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText("SCROLL", W / 2, H - 30);
-      const ay = H - 22 + Math.sin(tm * 3) * 3; g.strokeStyle = "#f4ecdc"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(W / 2 - 5, ay); g.lineTo(W / 2, ay + 5); g.lineTo(W / 2 + 5, ay); g.stroke(); g.globalAlpha = 1; } }
+    if (mode === "scroll") { const ha = (1 - cl((T - HOLD) / .015)) * (.55 + .35 * Math.sin(tm * 3)); if (ha > 0) { const cue = top + S - (phone ? 44 : 30); /* phones: above the home indicator */ g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = ha; g.fillStyle = "#f4ecdc"; g.font = "800 11px Montserrat, \"Arial Black\", sans-serif"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText("SCROLL", W / 2, cue);
+      const ay = cue + 8 + Math.sin(tm * 3) * 3; g.strokeStyle = "#f4ecdc"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(W / 2 - 5, ay); g.lineTo(W / 2, ay + 5); g.lineTo(W / 2 + 5, ay); g.stroke(); g.globalAlpha = 1; } }
   }
 
   let raf = 0, visible = true, dead = false, held = false;
   function frame(now) {
     raf = 0; if (dead || !visible) return;
+    if (now - last < (mode === "scroll" && T === target ? 30 : 14)) { raf = requestAnimationFrame(frame); return; } // holding: a slow drift, 30 fps is plenty
     const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
     tm += dt;
-    if (mode === "intro") { T += dt / DUR; if (T >= HOLD) { T = target = HOLD; mode = "scroll"; } } else { T += (target - T) * Math.min(1, dt * 6); if (Math.abs(target - T) < 1e-4) T = target; }
-    opts.onFrame?.(T, mode);
+    if (mode === "intro") { T += dt / DUR; if (T >= HOLD) { T = target = HOLD; mode = "scroll"; } } else { T += (target - T) * Math.min(1, dt * (phone ? 12 : 6)); if (Math.abs(target - T) < 1e-4) T = target; }
     draw();
     raf = held ? 0 : requestAnimationFrame(frame); // held: keep this frame until resume()
   }
   const start = () => { if (!raf && !dead) { last = 0; raf = requestAnimationFrame(frame); } };
   const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; };
 
-  const onResize = () => { size(); if (!raf) draw(); };
+  const onResize = () => { size(); onScroll(); if (!raf) draw(); };
   window.addEventListener("resize", onResize);
+  window.addEventListener("scroll", onScroll, { passive: true });
   cv.addEventListener("wheel", onWheel, { passive: false });
   cv.addEventListener("touchstart", onTouchStart, { passive: true });
-  cv.addEventListener("touchmove", onTouchMove, { passive: false });
+  if (!phone) cv.addEventListener("touchmove", onTouchMove, { passive: false }); // a blocking listener would hold up native scrolling
   // Reduced motion: one still frame at HOLD, no loop. Otherwise run, and pause while off screen.
-  const io = opts.reduced ? null : new IntersectionObserver(([en]) => { visible = en.isIntersecting; visible ? start() : stop(); });
+  const io = reduced ? null : new IntersectionObserver(([en]) => { visible = en.isIntersecting; visible ? start() : stop(); });
   io?.observe(cv);
-  if (opts.reduced) { T = target = HOLD; mode = "scroll"; draw(); } else start();
+  if (reduced) { T = target = HOLD; mode = "scroll"; draw(); } else { onScroll(); start(); }
 
   return {
-    destroy() { dead = true; stop(); io?.disconnect(); window.removeEventListener("resize", onResize); cv.removeEventListener("wheel", onWheel); cv.removeEventListener("touchstart", onTouchStart); cv.removeEventListener("touchmove", onTouchMove); },
+    destroy() { dead = true; stop(); io?.disconnect(); window.removeEventListener("resize", onResize); window.removeEventListener("scroll", onScroll); cv.removeEventListener("wheel", onWheel); cv.removeEventListener("touchstart", onTouchStart); cv.removeEventListener("touchmove", onTouchMove); },
     setT(v) { T = target = v; mode = v < HOLD ? "intro" : "scroll"; if (!raf) draw(); },
-    replay() { T = target = 0; mode = "intro"; start(); },
-    setPalette(p) { pal = PALS[p]; },
     pause() { held = true; },
-    resume() { held = false; if (visible && !opts.reduced) start(); },
+    resume() { held = false; if (visible && !reduced) start(); },
   };
 }

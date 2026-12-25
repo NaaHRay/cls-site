@@ -150,4 +150,6 @@
   .stage { height: 560px; }
   .card { width: 232px; }
   .title { font-size: 38px; }
+  .details dt { font-size: 12px; letter-spacing: 0.1em; }
+  .insta { min-height: 44px; }
 }

@@ -30,6 +30,7 @@ export default function BeneathReveal({ target }: { target: RefObject<HTMLElemen
     let hx = 0, hy = 0, px = 0, py = 0, inside = false, press = 0, raf = 0, last = 0, moved = 0;
 
     const paint = (d: string) => {
+      a.style.display = b.style.display = d ? "" : "none"; // full-screen blend layers cost on every scroll frame
       const clip = d ? `path('${d}')` : "circle(0px)";
       a.style.clipPath = clip;
       b.style.clipPath = clip;
@@ -115,7 +116,7 @@ export default function BeneathReveal({ target }: { target: RefObject<HTMLElemen
     };
   }, [target]);
 
-  const layer = { position: "fixed", inset: 0, pointerEvents: "none", clipPath: "circle(0px)" } as const;
+  const layer = { position: "fixed", inset: 0, pointerEvents: "none", clipPath: "circle(0px)", display: "none" } as const;
   return createPortal(
     <>
       <div ref={inv} aria-hidden="true" style={{ ...layer, zIndex: 60 }} />

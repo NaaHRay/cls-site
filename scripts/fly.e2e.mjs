@@ -55,12 +55,24 @@ async function landed(page, timeout = 6000) {
   await page.evaluate(() => (window.__seen = false));
 }
 
+/** Scrolls a club's intro curtain away, as a visitor does once it has played (it covers the dock). No curtain: returns at once. */
+async function passIntro(page) {
+  // These pages mount their curtain once their chunk has loaded.
+  if (/writers-guild|debaters|circuit\/about/.test(page.url())) await page.waitForSelector('[class*="_curtain_"]', { state: "attached", timeout: 5000 });
+  const up = () => page.evaluate(() => [...document.querySelectorAll('[class*="_curtain_"]')].some((e) => !e.hidden));
+  for (let i = 0; i < 160 && (await up()); i++) {
+    await page.mouse.wheel(0, 10);
+    await page.waitForTimeout(250);
+  }
+  assert.equal(await up(), false, "the intro curtain leaves on scroll");
+}
+
 /** The dock's Sub-clubs fly-out (desktop). */
 async function dockClub(page, name) {
   await page.getByRole("button", { name: /SUB-CLUBS/ }).first().hover();
   await page.getByRole("link", { name: new RegExp(name.toUpperCase()) }).first().click();
 }
-const dockHome = (page) => page.getByRole("button", { name: /^HOME/ }).first().click();
+const dockHome = async (page) => { await passIntro(page); await page.getByRole("button", { name: /^HOME/ }).first().click(); };
 
 
 /** Share of pixels whose largest channel difference is over 24 (two same-size PNG screenshots). */
@@ -86,6 +98,7 @@ const ROUTES = ["/", "/sub-clubs/writers-guild", "/sub-clubs/quizzers-circuit", 
 const CLUB = { "/sub-clubs/writers-guild": "Writers' Guild", "/sub-clubs/quizzers-circuit": "Quizzers' Circuit", "/sub-clubs/house-of-debaters": "House of Debaters", "/sub-clubs/order-of-improv": "Order of Improv" };
 /** Puts the pointer on the control that goes to `to` (so the screenshot shows its hover), returns the click. */
 async function aim(page, to) {
+  await passIntro(page);
   let el;
   if (to === "/") el = page.getByRole("button", { name: /^HOME/ }).first();
   else if (to === "/editorial-board") el = page.getByRole("button", { name: /EDITORIAL BOARD/ }).first();
@@ -98,7 +111,16 @@ async function aim(page, to) {
   await el.hover();
   await page.waitForTimeout(400); // hover transitions done
   // A raw click where the pointer already is: locator.click() may scroll first, and a person's click doesn't.
-  const r = await el.boundingBox();
+  let r = await el.boundingBox();
+  for (let i = 0, still = 0; i < 40 && still < 4; i++) { // the foot of Home still moves for a moment after the jump to it
+    await page.waitForTimeout(100);
+    const b = await el.boundingBox();
+    still = b && r && Math.abs(b.y - r.y) < 1 && b.y >= 0 && b.y + b.height <= page.viewportSize().height ? still + 1 : 0;
+    if (!still) await el.scrollIntoViewIfNeeded();
+    r = b;
+  }
+  await el.hover();
+  await page.waitForTimeout(400);
   return () => page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
 }
 const frames = (page, n = 2) => page.evaluate((n) => new Promise((r) => { const f = () => (n-- ? requestAnimationFrame(f) : r()); f(); }), n);
@@ -160,7 +182,7 @@ const CHECKS = {
 
   async wheel() {
     const { ctx, page } = await open("/sub-clubs/house-of-debaters");
-    await page.mouse.move(700, 450);
+    await page.mouse.move(700, 450); await passIntro(page);
     await page.mouse.wheel(0, 2000);
     await page.waitForTimeout(1200);
     assert.equal(await seen(page), false, "a wheel scroll never flies");
@@ -176,6 +198,7 @@ const CHECKS = {
     await page.goto(BASE + "/sub-clubs/house-of-debaters", { waitUntil: "networkidle" });
     // Fresh document: re-arm the watcher.
     await page.evaluate(() => { const s = document.querySelector("[data-fly=stage]"); window.__seen = false; new MutationObserver(() => s.dataset.on === "true" && (window.__seen = true)).observe(s, { attributes: true }); });
+    await passIntro(page);
     await page.keyboard.press("End");
     await page.waitForTimeout(1500);
     await page.keyboard.press("PageDown");
@@ -189,7 +212,7 @@ const CHECKS = {
     const { ctx, page, errors } = await open("/");
     await dockClub(page, "Writers' Guild");
     await page.waitForURL("**/writers-guild"); // mid-flight: the target is in history now
-    await dockHome(page).catch(() => {}); // inert mid-flight: ignored
+    await page.getByRole("button", { name: /^HOME/ }).first().click({ timeout: 500 }).catch(() => {}); // inert mid-flight: ignored
     await page.goBack({ waitUntil: "commit" }); // queued, flies after the landing
     // The queued flight starts the moment the first lands, so wait for both in one go.
     await page.waitForFunction(() => window.__flights === 2 && location.pathname === "/", null, { timeout: 10000 });
@@ -207,7 +230,7 @@ const CHECKS = {
     assert.equal(await seen(page), false, "no flight");
     await ctx.close();
     const q = await open("/sub-clubs/quizzers-circuit/about");
-    await q.page.locator("a.qz-back").click();
+    await q.page.keyboard.press("Escape");
     await q.page.waitForURL("**/sub-clubs/quizzers-circuit");
     await q.page.waitForTimeout(800);
     assert.equal(await seen(q.page), false, "moving inside one club doesn't fly");
@@ -293,7 +316,7 @@ const CHECKS = {
     const out = [];
     for (const route of ROUTES) {
       const { ctx, page } = await open(route);
-      await page.waitForTimeout(3500);
+      await page.waitForTimeout(route === "/" ? 8000 : 3500); // Home: its button fades in once the roses are done
       const click = await aim(page, route === "/" ? "/sub-clubs/writers-guild" : "/");
       // Loops hold at the click (hold.ts); hold them now so the reference is the screen the click will capture.
       await page.evaluate(() => { window.__fly.freeze("start"); window.__fly.hold(true); });

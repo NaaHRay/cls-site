@@ -1,7 +1,7 @@
 // The Writers' Guild scene (three.js 0.165). One value P (0..1) drives everything; see timeline.ts.
 // Lights use physical units, so the Study's r128 intensities are multiplied by PI and decay is 0.
 import * as THREE from "three";
-import { canvasDpr } from "@/lib/device";
+import { canvasDpr, lowPower } from "@/lib/device";
 import { phase, outro, ending, smooth, trackLength, INTRO, OUTRO } from "./timeline";
 import { makeBook } from "./book";
 import { makeCloud } from "./cloud";
@@ -48,7 +48,7 @@ export function createScene(canvas: HTMLCanvasElement, projects: Project[], opts
   const spot = new THREE.SpotLight(0xffeed8, 1.05 * Math.PI, 0, 0.42, 0.45, 0);
   spot.position.set(-4.2, 5, 6.5);
   spot.castShadow = true;
-  spot.shadow.mapSize.setScalar(mobile ? 1024 : 2048);
+  spot.shadow.mapSize.setScalar(mobile || lowPower ? 1024 : 2048);
   spot.shadow.radius = 5;
   spot.shadow.bias = -0.0004;
   spot.shadow.normalBias = 0.02; // no acne stripes on the near-flat pages
@@ -73,7 +73,7 @@ export function createScene(canvas: HTMLCanvasElement, projects: Project[], opts
   scene.add(cloud.g);
   const books = projects.map(makeBook);
   books.forEach((b) => scene.add(b.root));
-  const post = makePost(camera, mobile);
+  const post = makePost(camera, mobile || lowPower);
 
   const mouse = { x: 0, y: 0, cx: 0, cy: 0 };
   const onMove = (e: PointerEvent) => {
@@ -88,6 +88,8 @@ export function createScene(canvas: HTMLCanvasElement, projects: Project[], opts
     size = { w, h };
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    if (h <= 500 && w > h) camera.setViewOffset(w, h, -0.11 * w, 0, w, h); // phones on their side: the book moves right of the title
+    else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     camZ = Math.max(5.6, HERO.z + 2.0 / (TAN * camera.aspect)); // narrow screens: step back until the open book fits
     post.resize(w * dpr, h * dpr);
@@ -95,23 +97,31 @@ export function createScene(canvas: HTMLCanvasElement, projects: Project[], opts
   resize();
 
   let target = 0, P = 0, time = 0, raf = 0, prev = 0, held = false;
+  let warm = false, snap = true, push = 0, sway = 0, swayV = 0, gust = 0; // page physics: see apply()
   let hud: Hud = { hero: -1, spread: 0, open: false, outro: false };
   let ctaShown = false;
   const v = new THREE.Vector3();
 
   function apply(dt: number) {
+    const P0 = P;
     P = still ? target : P + (target - P) * (1 - Math.exp(-6 * dt));
+    const move = still || snap ? 0 : dt; // 0: no physics, straight to the pose
+    snap = false;
+    gust += ((move ? (P - P0) / dt : 0) - gust) * (1 - Math.exp(-5 * dt)); // scroll wind, in tracks per second
+    push = 0;
     if (!still) time += dt;
     let F = 0, hero = 0, spread = 1, ctaOn = false;
     books.forEach((b, i) => {
       const ph = phase(P, i, n);
-      b.root.visible = ph.exit < 1 && ph.approach > 0; // waiting books are not drawn at all
+      // Waiting books are not drawn at all, except in the very first frame (under the title curtain, and deep in the fog):
+      // that readies their shaders and pictures, so nothing stalls when one first flies in.
+      b.root.visible = !warm || (ph.exit < 1 && ph.approach > 0);
       const h = ph.approach * (1 - ph.back);
       b.root.position.copy(IDLE[i]).lerp(HERO, ph.approach).lerp(EXIT, ph.exit).lerp(IDLE[i], ph.back);
       b.root.scale.setScalar(1 - 0.35 * ph.exit);
       const spin = Math.sin(time * 0.3 + i) * 0.5 * (1 - h);
-      b.pose.rotation.set((-0.1 - 0.4 * ph.tilt) * h, spin + 0.05 * h, 0.035 * h);
-      b.set(ph.angle, ph.leaves);
+      b.pose.rotation.set((-0.1 - 0.4 * ph.tilt) * h, spin + (0.05 + sway) * h, (0.035 - sway * 0.35) * h);
+      push += b.set(ph.angle, ph.leaves, b.root.visible ? move : 0, time, Math.min(1, 0.25 + Math.abs(gust) * 6)) * ph.focus;
       if (ph.focus > F) (F = ph.focus), (hero = i), (spread = ph.spread);
       if (ph.focus > 0.9 && ph.spread === 5 && ph.angle > 0.95) {
         b.root.updateMatrixWorld(true);
@@ -120,6 +130,12 @@ export function createScene(canvas: HTMLCanvasElement, projects: Project[], opts
         ctaOn = true;
       }
     });
+    // The book gives under its pages: each turn rocks it on a soft spring.
+    if (move) {
+      swayV += (-60 * sway - 7 * swayV - push * 0.14) * dt;
+      sway += swayV * dt;
+    }
+    warm = true;
     const O = outro(P, n);
     if (F < 0.01) hero = O > 0 ? n - 1 : 0;
     const next: Hud = { hero, spread, open: F > 0.5, outro: O > 0.5 };
@@ -129,7 +145,7 @@ export function createScene(canvas: HTMLCanvasElement, projects: Project[], opts
     opts.onFrame(F, O, 1 - phase(P, 0, n).approach, smooth((E - 0.8) / 0.2));
 
     // Scroll stops pushing the tunnel once the ending starts, so pages gather from where they are.
-    cloud.update(time, F, Math.min(P, (INTRO + n + OUTRO) / trackLength(n)), camZ, E);
+    cloud.update(time, F, Math.min(P, (INTRO + n + OUTRO) / trackLength(n)), camZ, E, { dt: move, gust, push, x: mouse.cx, y: mouse.cy, aspect: camera.aspect });
     post.u.uFocus.value = lerp(9 * (camZ / 5.6), (camZ - HERO.z) * 0.96, F);
     post.u.uTime.value = time;
     mouse.cx += (mouse.x - mouse.cx) * 0.06;
@@ -159,7 +175,7 @@ export function createScene(canvas: HTMLCanvasElement, projects: Project[], opts
 
   return {
     setP: (p: number) => (target = Math.min(1, Math.max(0, p))),
-    jump: (p: number) => (target = P = Math.min(1, Math.max(0, p))),
+    jump: (p: number) => ((snap = true), (target = P = Math.min(1, Math.max(0, p)))),
     resize,
     start: () => {
       if (!raf) (prev = performance.now()), (raf = requestAnimationFrame(frame));

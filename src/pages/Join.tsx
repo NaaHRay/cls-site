@@ -17,10 +17,10 @@ export default function Join() {
       <p className="t-body-sm text-ink-muted mt-4">Open to students of every department. {PH("recruitment dates")}</p>
       <div className="mt-8 border-t border-line pt-5">
         <h2 className="t-h3">Contact</h2>
-        <ul className="mt-3 grid gap-2">
+        <ul className="mt-3 grid gap-2 max-md:gap-0">
           <li className="t-body">
             Instagram:{" "}
-            <a href={INSTAGRAM} target="_blank" rel="noopener noreferrer" className="text-leaf-text underline underline-offset-4">@crescentlitsociety</a>
+            <a href={INSTAGRAM} target="_blank" rel="noopener noreferrer" className="text-leaf-text underline underline-offset-4 max-md:inline-block max-md:py-3">@crescentlitsociety</a>
           </li>
           <li className="t-body">Email: <span className="text-ink-muted">{PH("email address")}</span></li>
         </ul>

@@ -9,11 +9,9 @@ import { useBlocker, useLocation, useNavigate, type Blocker } from "react-router
 import { loadGsap } from "@/lib/gsap";
 import { resetScroll } from "@/lib/smooth";
 import { SECTIONS, flightDistance, sectionIndex } from "@/lib/sections";
-import { cached, captureScreen, invalidateAll, keepOnly, remember, titleCard } from "./capture";
-import { drawChrome } from "./chrome";
 import { TIMING, slideSeconds } from "./math";
 import { firstFrameLoads, setHeld } from "./hold";
-import { createStage, type Stage, type Tile } from "./stage";
+import type { Stage, Tile } from "./stage";
 import css from "./fly.module.css";
 
 type State = "idle" | "capturing" | "tilting" | "travelling" | "landing";
@@ -31,6 +29,16 @@ export const useFlying = () => useContext(Ctx);
 let can: boolean | undefined;
 const canFly = () =>
   (can ??= !matchMedia("(prefers-reduced-motion: reduce)").matches && !!document.createElement("canvas").getContext("webgl2"));
+
+// three.js and the snapshot code are heavy, so they load after the page is up (or at the first flight).
+type Kit = typeof import("./capture") & typeof import("./chrome") & typeof import("./stage");
+let kit: Kit | undefined;
+const loadKit = async () =>
+  (kit ??= Object.assign({}, ...(await Promise.all([import("./capture"), import("./chrome"), import("./stage")]))) as Kit);
+// A snapshot holds the main thread. Where one takes longer than this, the flight costs more than it gives:
+// from then on pages just change.
+const CAPTURE_SLOW_MS = 700;
+
 const after = (ms: number) => new Promise<undefined>((r) => setTimeout(() => r(undefined), ms));
 const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
 // Dev-only trace of a flight's steps, read by scripts/fly.e2e.mjs.
@@ -63,7 +71,6 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
   const list = useRef<HTMLOListElement>(null);
   const freeze = useRef<"start" | "end" | null>(null);
   const resized = useRef(false);
-  const idleTimer = useRef(0);
 
   const blocker = useBlocker(
     useCallback(({ currentLocation: a, nextLocation: b }: { currentLocation: { pathname: string }; nextLocation: { pathname: string; search: string; hash: string } }) => {
@@ -79,27 +86,10 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
   blockerRef.current = blocker;
   const proceed = () => { const b = blockerRef.current; if (b.state === "blocked") b.proceed(); };
 
-  // A snapshot of wherever the user is, taken when the page has settled, so the next flight can start at once.
-  const scheduleIdleCapture = useCallback(() => {
-    clearTimeout(idleTimer.current);
-    if (!canFly()) return;
-    idleTimer.current = window.setTimeout(() => {
-      const idle = window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 200));
-      idle(async () => {
-        const i = sectionIndex(window.location.pathname);
-        if (i < 0 || st.current !== "idle") return;
-        const b = await captureScreen().catch(() => undefined);
-        if (!b) return;
-        if (st.current !== "idle" || sectionIndex(window.location.pathname) !== i) return b.close();
-        remember(SECTIONS[i].id, b);
-      });
-    }, 2500); // ponytail: each capture holds the main thread ~300 ms; move it off-thread if that's felt
-  }, []);
-
   function draw(p: { morph: number; scroll: number }) {
     const s = stage.current!;
     s.frame(p.scroll, p.morph);
-    drawChrome(bg.current!.getContext("2d")!, s.view, canvasDpr(2), p.scroll, p.morph, SECTIONS);
+    kit!.drawChrome(bg.current!.getContext("2d")!, s.view, canvasDpr(2), p.scroll, p.morph, SECTIONS);
     const on = Math.max(0, Math.min(SECTIONS.length - 1, Math.round(p.scroll / s.view.h)));
     list.current!.style.opacity = String(p.morph);
     hud.current!.style.transform = `translateY(${(1 - p.morph) * 100}%)`; // rises with the tilt, sinks with the flatten
@@ -142,8 +132,11 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
 
     // The screen as it is now: always live (an older snapshot of a moving page jumps back in time on the swap).
     // Past the limit, no flight.
+    const { captureScreen, cached, titleCard, createStage } = await loadKit();
+    const t0 = performance.now();
     const live = captureScreen().catch(() => undefined);
     const from = await Promise.race([live, after(TIMING.captureFailMs)]);
+    if (performance.now() - t0 > CAPTURE_SLOW_MS) can = false; // this flight may still go; the next ones won't
     if (!from) {
       live.then((b) => b?.close());
       return abort();
@@ -230,7 +223,7 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
     await nextFrame();
     await nextFrame();
     trace("target capture start");
-    const b = await captureScreen().catch(() => undefined);
+    const b = await kit!.captureScreen().catch(() => undefined);
     trace(`target capture done ok=${!!b} degraded=${f.degraded}`);
     if (flight.current !== f || f.degraded) return b?.close();
     if (!b) return; // the pause's timer lands it on the stand-in
@@ -251,6 +244,7 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
       flushSync(() => setFlying(false));
       setHeld(false); // the target's loops start from the frame the flight landed on
       dispatchEvent(new CustomEvent("fly:landed", { detail: { id: SECTIONS[f.ti].id } }));
+      const { remember, invalidateAll, keepOnly } = kit!;
       remember(SECTIONS[f.fi].id, f.from);
       if (f.target) remember(SECTIONS[f.ti].id, f.target);
       f.owned.forEach((b) => b.close());
@@ -261,7 +255,6 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
       const next = pending.current;
       pending.current = null;
       if (next) navigate(next);
-      else scheduleIdleCapture();
     };
     if (!f.degraded) return finish();
     const w = wrap.current!;
@@ -278,13 +271,13 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
     queueMicrotask(() => fly(from, to)); // out of the effect: fly() flushes renders
   }, [blocker.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The target page has arrived: snapshot it. Any other arrival: snapshot it later, at rest.
+  // The target page has arrived: snapshot it.
   useEffect(() => {
     const f = flight.current;
     if (f && !f.seen && sectionIndex(location.pathname) === f.ti) {
       f.seen = true;
       captureTarget(f);
-    } else if (!f) scheduleIdleCapture();
+    }
   }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // PageDown at the very bottom / PageUp at the very top goes to the next / previous page. Arrows never do.
@@ -312,18 +305,23 @@ export default function FlythroughProvider({ children }: { children: ReactNode }
       clearTimeout(t);
       t = window.setTimeout(() => {
         if (st.current !== "idle") return void (resized.current = true);
-        invalidateAll();
-        scheduleIdleCapture();
+        kit?.invalidateAll();
       }, 400);
     };
     addEventListener("resize", onResize);
     return () => (clearTimeout(t), removeEventListener("resize", onResize));
-  }, [scheduleIdleCapture]);
+  }, []);
+
+  // Fetch the flight code once the first page has settled, so the first flight starts at once.
+  useEffect(() => {
+    if (!canFly()) return;
+    const t = setTimeout(() => (window.requestIdleCallback ?? setTimeout)(() => void loadKit()), 3000);
+    return () => clearTimeout(t);
+  }, []);
 
   // Teardown (and StrictMode's test unmount): kill the flight, free the GPU and the snapshots.
   useEffect(
     () => () => {
-      clearTimeout(idleTimer.current);
       flight.current?.tl?.kill();
       flight.current = null;
       blockInput(false);

@@ -1,9 +1,8 @@
 import { memo, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
 import DragElements from "@/components/fancy/blocks/drag-elements";
-import BendFace from "./Bend";
 import { PLACEHOLDER as P } from "@/content/placeholders";
-import { HangTag, NudgeFrame, Polaroid, SpineCard, Stamp, StatBox, TAB_Y, Tabs, TornStack, near } from "./objects";
+import { HangTag, NudgeFrame, Polaroid, SpineCard, Stamp, StatBox, PHONE_TAB_Y, TAB_Y, Tabs, TornStack, near } from "./objects";
 import { openPiece } from "./ReadPiece";
 
 // The diary as a real book, in "book units": sized for the camera's closest view (scale 1 = crisp text).
@@ -27,13 +26,14 @@ const HALF = SPINE_W / 2;
 // ---------- pieces ----------
 
 /** A page. `open` lets objects (tabs, the spine card) reach past its edges. */
-function Paper({ fold, open, children }: { fold: "left" | "right"; open?: boolean; children?: ReactNode }) {
+function Paper({ fold, open, className = "", children }: { fold: "left" | "right"; open?: boolean; className?: string; children?: ReactNode }) {
   return (
     <div
       data-theme="light"
       data-paper=""
-      className={`relative isolate bg-ground text-ink ${open ? "" : "overflow-hidden"}`}
-      style={{ width: PAGE_W, height: PAGE_H, padding: "88px 96px" }}
+      // phones: a 690-wide text column, inside the 760 the camera shows
+      className={`relative isolate bg-ground text-ink px-[96px] max-md:px-[155px] py-[88px] ${open ? "" : "overflow-hidden"} ${className}`}
+      style={{ width: PAGE_W, height: PAGE_H }}
     >
       {/* the paper's own fibres, under the writing */}
       <span aria-hidden="true" className="diary-fibre absolute inset-0 -z-10 pointer-events-none" />
@@ -46,7 +46,7 @@ function Paper({ fold, open, children }: { fold: "left" | "right"; open?: boolea
 
 function Header({ label, aside }: { label: string; aside: string }) {
   return (
-    <div className="flex justify-between font-antic-slab text-[22px] tracking-[0.16em] uppercase text-ink-muted">
+    <div className="flex justify-between font-antic-slab text-[22px] max-md:text-[28px] max-md:tracking-[0.08em] tracking-[0.16em] uppercase text-ink-muted">
       <span>{label}</span>
       <span>{aside}</span>
     </div>
@@ -55,7 +55,7 @@ function Header({ label, aside }: { label: string; aside: string }) {
 
 function Ruled({ bottom = 120, count = 5 }: { bottom?: number; count?: number }) {
   return (
-    <div aria-hidden="true" className="absolute left-[96px] right-[96px] flex flex-col gap-[56px]" style={{ bottom }}>
+    <div aria-hidden="true" className="absolute left-[96px] right-[96px] max-md:inset-x-[155px] flex flex-col gap-[56px]" style={{ bottom }}>
       {Array.from({ length: count }, (_, i) => (
         <span key={i} className="h-px bg-line block" />
       ))}
@@ -63,14 +63,11 @@ function Ruled({ bottom = 120, count = 5 }: { bottom?: number; count?: number })
   );
 }
 
-const face = (back: boolean, bend?: boolean): CSSProperties => ({
+const face = (back: boolean): CSSProperties => ({
   position: "absolute",
   inset: 0,
   backfaceVisibility: "hidden",
   WebkitBackfaceVisibility: "hidden",
-  // Only while the page bows (see Bend.tsx): its strips need the face to be a 3D space of its own. At rest the
-  // face stays flat, so its hidden back face keeps hiding the page's content too.
-  transformStyle: bend ? "preserve-3d" : undefined,
   // A pixel apart in depth, so the face pointing at the viewer is also the one under the pointer
   // (Chrome still hit-tests a hidden back face that sits in the same plane).
   transform: back ? "rotateY(180deg) translateZ(1px)" : "translateZ(1px)",
@@ -84,25 +81,22 @@ const face = (back: boolean, bend?: boolean): CSSProperties => ({
  * leaf's own space, so once turned the order flips like real paper (the first leaf turned ends at the
  * bottom of the left-hand pile). The static view opens the cover with CSS ([data-diary-static]).
  */
-function Leaf({ index, z, front, back, turned, bend }: { index: number; z: number; front: ReactNode; back: ReactNode; turned?: boolean; bend?: boolean }) {
-  // While `bend` is on, the page is drawn as bowing strips (Bend.tsx) and the real face hides behind them.
-  const flat = (node: ReactNode) => <div style={bend ? { visibility: "hidden" } : undefined}>{node}</div>;
+function Leaf({ index, z, front, back }: { index: number; z: number; front: ReactNode; back: ReactNode }) {
   return (
     <div
       data-leaf={index}
       className="diary-leaf absolute"
       // Only the faces take the pointer; the leaf boxes are click-through so a page above never blocks one below.
-      style={{ left: HINGE_X, top: RIM, width: PAGE_W + HALF, height: PAGE_H, transformOrigin: "left center", transformStyle: "preserve-3d", pointerEvents: "none", ...(turned === undefined ? {} : { transform: `rotateY(${turned ? -180 : 0}deg)`, transition: "transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1)" }) }}
+      style={{ left: HINGE_X, top: RIM, width: PAGE_W + HALF, height: PAGE_H, transformOrigin: "left center", transformStyle: "preserve-3d", pointerEvents: "none" }}
     >
       <div className="absolute inset-0" style={{ transformStyle: "preserve-3d", transform: `translateZ(${z}px)`, pointerEvents: "none" }}>
-        <div style={face(false, bend)} data-bending={bend || undefined}>
-          {flat(front)}
-          {bend && <BendFace dir={1} width={PAGE_W + HALF} height={PAGE_H} pad={HALF}>{front}</BendFace>}
+        {/* while the leaf turns, paper.ts hides the page (the first child) and shows it as bending strips instead */}
+        <div className="diary-face" style={face(false)}>
+          <div>{front}</div>
           <span aria-hidden="true" className="diary-shade" data-side="front" />
         </div>
-        <div style={face(true, bend)} data-bending={bend || undefined}>
-          {flat(back)}
-          {bend && <BendFace dir={-1} width={PAGE_W + HALF} height={PAGE_H} pad={HALF}>{back}</BendFace>}
+        <div className="diary-face" style={face(true)}>
+          <div>{back}</div>
           <span aria-hidden="true" className="diary-shade" data-side="back" />
         </div>
       </div>
@@ -127,15 +121,15 @@ function CoverBoard({ side, children }: { side: "front" | "back"; children?: Rea
 
 // ---------- page contents ----------
 
-const body = "font-antic-slab text-[30px] leading-[1.6]";
+const body = "font-antic-slab text-[30px] max-md:text-[34px] leading-[1.6]";
 
 function Entry1Left() {
   return (
     <Paper fold="right">
       <Header label={P.entry1.label} aside={P.entry1.aside} />
-      <p className="font-handlee text-leaf-text text-[44px] mt-[120px] -rotate-2" {...near("title")}>{P.founding.penNote}</p>
-      <h2 className="font-handlee text-[104px] leading-[1.05] mt-[16px] max-w-[760px]" {...near("title")}>{P.founding.title}</h2>
-      <div className="flex items-end gap-[40px] mt-[56px]" {...near("title")}>
+      <p className="font-handlee text-leaf-text text-[44px] mt-[120px] max-md:mt-[80px] -rotate-2" {...near("title")}>{P.founding.penNote}</p>
+      <h2 className="font-handlee text-[104px] max-md:text-[120px] leading-[1.05] mt-[16px] max-w-[760px]" {...near("title")}>{P.founding.title}</h2>
+      <div className="flex items-end gap-[40px] mt-[56px] max-md:mt-[40px]" {...near("title")}>
         <span className="font-finesse-flair text-rose text-[260px] leading-[0.9]" aria-hidden="true">
           2006
         </span>
@@ -146,11 +140,11 @@ function Entry1Left() {
   );
 }
 
-function Entry1Right() {
+function Entry1Right({ phone }: { phone: boolean }) {
   return (
     <Paper fold="left">
       <Header label={P.entry1.label} aside="" />
-      <p className={`${body} text-ink-muted mt-[160px] max-w-[700px]`}>{P.founding2.body}</p>
+      <p className={`${body} text-ink-muted mt-[160px] max-w-[700px] max-md:text-[40px] max-md:mt-[120px]`} {...(phone ? near("lead") : {})}>{P.founding2.body}</p>
       <Ruled />
     </Paper>
   );
@@ -168,59 +162,68 @@ function YearPage({ fold, n }: { fold: "left" | "right"; n: number }) {
 }
 
 // Positions of the year rows in book units: the pen line's milestone nodes sit exactly on them.
-export const YEAR_ROWS_Y = [305, 425, 545, 665];
+const YEAR_ROWS_Y = [305, 425, 545, 665];
+const PHONE_ROWS_Y = [300, 470, 640, 810];
 
-function Entry2Left() {
+function Entry2Left({ phone }: { phone: boolean }) {
   return (
     <Paper fold="right">
       <Header label={P.entry2.label} aside={P.entry2.aside} />
       <ol>
         {P.evolution.years.map((y, i) => (
-          <li key={i} className="absolute left-[96px] right-[96px] flex items-baseline" style={{ top: YEAR_ROWS_Y[i] - RIM - 30 }} {...near("years")}>
-            <span className="font-antic-slab text-[36px] text-rose-text w-[300px] shrink-0 tabular-nums">{y.year}</span>
-            <span className="font-antic-slab text-[30px] text-ink-muted">{y.what}</span>
+          <li key={i} className="absolute left-[96px] right-[96px] max-md:left-[155px] max-md:right-[120px] flex items-baseline" style={{ top: (phone ? PHONE_ROWS_Y : YEAR_ROWS_Y)[i] - RIM - 30 }} {...near("years")}>
+            <span className="font-antic-slab text-[36px] max-md:text-[44px] text-rose-text w-[300px] max-md:w-[190px] shrink-0 tabular-nums">{y.year}</span>
+            <span className="font-antic-slab text-[30px] max-md:text-[36px] text-ink-muted">{y.what}</span>
           </li>
         ))}
       </ol>
-      <span className="absolute left-[420px] top-[780px] font-handlee text-rose-text text-[40px] -rotate-2" {...near("years")}>{P.evolution.margin}</span>
+      <span className="absolute left-[420px] top-[780px] max-md:top-[940px] font-handlee text-rose-text text-[40px] max-md:text-[52px] -rotate-2" {...near("years")}>{P.evolution.margin}</span>
     </Paper>
   );
 }
 
-function Entry2Right() {
+function Entry2Right({ phone }: { phone: boolean }) {
   return (
     <Paper fold="left">
       <Header label={P.entry2.label} aside="" />
-      <p className={`${body} text-ink-muted mt-[160px] max-w-[400px]`} {...near("tag", "mid")}>{P.evolution.body}</p>
-      <HangTag x={560} y={300} />
-      <span className="absolute left-[520px] top-[820px] font-handlee text-rose-text text-[34px] -rotate-2 max-w-[380px]" {...near("tag")}>{P.evolution.tagAside}</span>
+      <p className={`${body} text-ink-muted mt-[160px] max-w-[400px] max-md:mt-[430px] max-md:max-w-none`} {...near("tag", "mid")}>{P.evolution.body}</p>
+      <HangTag x={phone ? 425 : 560} y={phone ? 150 : 300} />
+      <span className="absolute left-[520px] top-[820px] font-handlee text-rose-text text-[34px] -rotate-2 max-w-[380px] max-md:left-[155px] max-md:top-[230px] max-md:text-[44px] max-md:leading-[1.2] max-md:max-w-[220px]" {...near("tag")}>{P.evolution.tagAside}</span>
     </Paper>
   );
 }
 
-function Entry3Left() {
+function Entry3Left({ phone }: { phone: boolean }) {
   return (
     <Paper fold="right">
       <Header label={P.entry3.label} aside={P.entry3.aside} />
-      <h2 className="font-handlee text-[96px] leading-[1.05] mt-[100px] max-w-[760px]" {...near("clubs")}>{P.clubs.title}</h2>
-      <p className={`${body} text-ink-muted mt-[40px] max-w-[640px]`} {...near("clubs", "mid")}>{P.clubs.body}</p>
-      <Stamp x={540} y={780}>{P.clubs.stamp}</Stamp>
+      <h2 className="font-handlee text-[96px] max-md:text-[120px] leading-[1.05] mt-[100px] max-w-[760px]" {...near("clubs")}>{P.clubs.title}</h2>
+      <p className={`${body} text-ink-muted mt-[40px] max-w-[640px] max-md:max-w-none`} {...near("clubs", "mid")}>{P.clubs.body}</p>
+      <Stamp x={phone ? 330 : 540} y={phone ? 850 : 780}>{P.clubs.stamp}</Stamp>
     </Paper>
   );
 }
 
-function Entry3Right() {
+function Entry3Right({ phone }: { phone: boolean }) {
   return (
-    <Paper fold="left" open>
+    <Paper fold="left" open className="max-md:pl-[395px]!">
       <Header label={P.entry3.label} aside="" />
       <SpineCard />
-      <Tabs />
-      <Ruled />
+      <Tabs phone={phone} />
+      {!phone && <Ruled />}
     </Paper>
   );
 }
 
-function Entry4Left() {
+function Entry4Left({ phone }: { phone: boolean }) {
+  if (phone) // no dragging: a photo under the finger would swallow the scroll
+    return (
+      <Paper fold="right">
+        <Header label={P.entry4.label} aside={P.entry4.aside} />
+        <div data-beat="4"><Polaroid i={0} x={160} y={170} rot={-3} /></div>
+        <div data-beat="4"><Polaroid i={1} x={320} y={710} rot={3} /></div>
+      </Paper>
+    );
   return (
     <Paper fold="right">
       <Header label={P.entry4.label} aside={P.entry4.aside} />
@@ -233,31 +236,43 @@ function Entry4Left() {
   );
 }
 
-function Entry4Right() {
+function Entry4Right({ phone }: { phone: boolean }) {
   return (
     <Paper fold="left">
       <Header label={P.entry4.label} aside="" />
-      <StatBox i={0} x={96} y={220} />
-      <StatBox i={1} x={520} y={360} />
-      <StatBox i={2} x={230} y={760} w={520} />
+      {phone ? (
+        <>
+          <p className={`${body} text-ink mt-[40px]`} {...near("stats")}>{P.beats[3].body}</p>
+          <StatBox i={0} x={155} y={455} w={560} h={240} />
+          <StatBox i={1} x={280} y={725} w={560} h={240} />
+          <StatBox i={2} x={155} y={995} w={560} h={240} />
+        </>
+      ) : (
+        <>
+          <StatBox i={0} x={96} y={220} />
+          <StatBox i={1} x={520} y={360} />
+          <StatBox i={2} x={230} y={760} w={520} />
+        </>
+      )}
     </Paper>
   );
 }
 
-function Entry5Left({ active }: { active: boolean }) {
+function Entry5Left({ active, phone }: { active: boolean; phone: boolean }) {
   return (
     <Paper fold="right">
       <Header label={P.entry5.label} aside={P.entry5.aside} />
-      <TornStack x={110} y={230} active={active} />
+      {phone ? <TornStack x={145} y={210} w={670} active={active} /> : <TornStack x={110} y={230} active={active} />}
     </Paper>
   );
 }
 
-function Entry5Right() {
+function Entry5Right({ phone }: { phone: boolean }) {
   return (
     <Paper fold="left">
       <Header label={P.entry5.label} aside="" />
-      <button type="button" data-beat="5" onClick={openPiece} className="block font-handlee text-rose-text text-[38px] mt-[420px] -rotate-2 max-w-[600px] text-left underline underline-offset-8 cursor-pointer" {...near("more")}>
+      {phone && <p className={`${body} text-ink max-md:text-[40px] mt-[120px]`} {...near("more")}>{P.beats[4].body}</p>}
+      <button type="button" data-beat="5" onClick={openPiece} className="block font-handlee text-rose-text text-[38px] max-md:text-[48px] mt-[420px] max-md:mt-[70px] max-md:py-[20px] -rotate-2 max-w-[600px] text-left underline underline-offset-8 cursor-pointer" {...near("more")}>
         {P.writing.more}
       </button>
       <Ruled />
@@ -426,7 +441,7 @@ function Cover({ typed }: { typed: boolean }) {
         <span className="diary-foil absolute font-antic-slab text-[210px] leading-none tracking-[0.1em] text-center" style={{ left: 100, width: 868, top: 300 }}>
           <TypedWord text="CLS" on={typed} />
         </span>
-        <span className="diary-foil relative font-antic-slab text-[26px] tracking-[0.16em] uppercase mb-[24px]">Crescent Literary Society</span>
+        <span className="diary-foil relative font-antic-slab text-[26px] max-md:text-[42px] tracking-[0.16em] max-md:tracking-[0.06em] max-md:whitespace-nowrap uppercase mb-[24px]">Crescent Literary Society</span>
         <span className="diary-foil relative font-finesse-flair text-[220px] leading-[0.9]" aria-hidden="true">2006</span>
         {/* The closing line: a torn strip of paper laid across the cover, written by the pen as the book closes
             (beat 6). The strip is a light-theme island so the ink reads; the words are real text from the start. */}
@@ -457,7 +472,7 @@ function Cover({ typed }: { typed: boolean }) {
 //  d — spread 4: from the polaroids, across the spine, through the three stat boxes
 //  e — spread 5: around the torn page and out to the right-hand page
 //  f — the closed cover: a loop around the taped closing line
-export const PENS = [
+const PENS = [
   {
     id: "a",
     d:
@@ -505,7 +520,38 @@ export const PENS = [
   },
 ];
 
-function PenLine() {
+// The same six lines for the phone's page layout.
+const PHONE_PENS: typeof PENS = [
+  {
+    id: "a",
+    d: "M 425 268 C 560 268, 652 310, 648 372 C 642 440, 520 456, 420 450 C 300 444, 262 400, 280 356 C 300 312, 420 304, 540 308 C 760 316, 880 420, 850 540 C 838 590, 800 610, 740 640",
+    nodes: [],
+  },
+  {
+    id: "b",
+    d:
+      "M 165 210 C 260 200, 320 240, 320 300 C 320 360, 260 410, 320 470 C 380 530, 260 580, 320 640 C 380 700, 260 750, 320 810 " +
+      "C 340 900, 360 940, 420 975 C 600 1120, 900 1090, 1150 1010 C 1400 940, 1700 1000, 1890 940",
+    nodes: PHONE_ROWS_Y.map((y) => [320, y]),
+  },
+  {
+    id: "c",
+    d: "M 1440 170 C 1380 220, 1450 250, 1450 290 C 1450 360, 1400 450, 1450 535 C 1490 610, 1400 700, 1450 780 C 1490 860, 1400 940, 1450 1025 C 1480 1130, 1620 1200, 1850 1180",
+    nodes: PHONE_TAB_Y.map((y) => [1450, y + RIM + 100]), // each tab's middle
+  },
+  {
+    id: "d",
+    d: "M 740 470 C 860 500, 840 620, 700 690 C 480 760, 200 760, 220 900 C 240 1060, 280 1250, 560 1270 C 900 1290, 1150 1180, 1200 1130",
+    nodes: [],
+  },
+  {
+    id: "e",
+    d: "M 200 180 C 400 120, 840 140, 850 420 C 860 700, 780 900, 600 1010 C 560 1100, 900 1120, 1200 1000 C 1400 900, 1700 860, 1740 760",
+    nodes: [[1740, 760]],
+  },
+  PENS[5],
+];
+function PenLine({ phone }: { phone: boolean }) {
   return (
     <svg
       aria-hidden="true"
@@ -515,7 +561,7 @@ function PenLine() {
       viewBox={`0 0 ${BOOK_W} ${BOOK_H}`}
       style={{ transform: "translateZ(20px)" }}
     >
-      {PENS.map((p) => (
+      {(phone ? PHONE_PENS : PENS).map((p) => (
         <g key={p.id} className={`pen pen-${p.id}`} opacity="0">
           <path className="pen-path" d={p.d} fill="none" stroke="var(--leaf)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
           {p.nodes.map(([x, y], i) => (
@@ -531,12 +577,8 @@ function PenLine() {
 // ---------- the book ----------
 
 /** `writing`: beat 5 is on screen, so the member line may type itself. Memoised: only that flag re-renders it. */
-/** `turned`: how many leaves lie turned on the left (phones set it from the scroll; the stage leaves it to GSAP). */
-function DiaryBook({ writing, cover, turned, turning = [] }: { writing: boolean; cover: boolean; turned?: number; turning?: readonly number[] }) {
-  const t = (i: number) => (turned === undefined ? undefined : i < turned);
-  // `turning`: the leaves mid-turn on the stage (DiaryStage sets it from its timeline), drawn bowing.
-  // Leaf 0, the cover board, stays stiff.
-  const b = (i: number) => turning.includes(i);
+/** `phone`: the pages are set for an upright screen: larger type in a narrower column (classes: max-md), other positions. */
+function DiaryBook({ phone, writing, cover }: { phone: boolean; writing: boolean; cover: boolean }) {
   return (
     <div className="relative" style={{ width: BOOK_W, height: BOOK_H, transformStyle: "preserve-3d" }}>
       {/* back cover under the right-hand page stack, and the spine */}
@@ -557,22 +599,23 @@ function DiaryBook({ writing, cover, turned, turning = [] }: { writing: boolean;
         ))}
       </div>
       {/* leaves, top of the stack first; spread n = back of one leaf + front of the next */}
-      <Leaf index={0} z={8} turned={t(0)} front={<Cover typed={cover} />} back={<><CoverBoard side="back" /><div className="relative"><Entry1Left /></div></>} />
-      <Leaf index={1} bend={b(1)} z={7} turned={t(1)} front={<Entry1Right />} back={<YearPage fold="right" n={1} />} />
-      <Leaf index={2} bend={b(2)} z={6} turned={t(2)} front={<YearPage fold="left" n={2} />} back={<YearPage fold="right" n={3} />} />
-      <Leaf index={3} bend={b(3)} z={5} turned={t(3)} front={<YearPage fold="left" n={4} />} back={<Entry2Left />} />
-      <Leaf index={4} bend={b(4)} z={4} turned={t(4)} front={<Entry2Right />} back={<Entry3Left />} />
-      <Leaf index={5} bend={b(5)} z={3} turned={t(5)} front={<Entry3Right />} back={<Entry4Left />} />
-      <Leaf index={6} bend={b(6)} z={2} turned={t(6)} front={<Entry4Right />} back={<Entry5Left active={writing} />} />
+      <Leaf index={0} z={8} front={<Cover typed={cover} />} back={<><CoverBoard side="back" /><div className="relative"><Entry1Left /></div></>} />
+      <Leaf index={1} z={7} front={<Entry1Right phone={phone} />} back={<YearPage fold="right" n={1} />} />
+      <Leaf index={2} z={6} front={<YearPage fold="left" n={2} />} back={<YearPage fold="right" n={3} />} />
+      <Leaf index={3} z={5} front={<YearPage fold="left" n={4} />} back={<Entry2Left phone={phone} />} />
+      <Leaf index={4} z={4} front={<Entry2Right phone={phone} />} back={<Entry3Left phone={phone} />} />
+      <Leaf index={5} z={3} front={<Entry3Right phone={phone} />} back={<Entry4Left phone={phone} />} />
+      <Leaf index={6} z={2} front={<Entry4Right phone={phone} />} back={<Entry5Left phone={phone} active={writing} />} />
 
       {/* the last right-hand page: under every leaf in depth (it sits at z 0), but last in the markup so Tab
           reaches it after the earlier beats' controls */}
-      <div className="absolute" style={{ left: HINGE_X + HALF, top: RIM }}>
-        <Entry5Right />
+      {/* phones: an explicit depth, or Chrome lets this page take taps meant for the tabs on the leaf above it */}
+      <div className="absolute" style={{ left: HINGE_X + HALF, top: RIM, transform: phone ? "translateZ(0.5px)" : undefined }}>
+        <Entry5Right phone={phone} />
       </div>
 
       {/* The shadow each turning leaf throws on the pages it passes over (right pile first, then the left).
-          Planes in book space, one pair per leaf, invisible until DiaryStage's flip() fades them in. */}
+          Planes in book space, one pair per leaf, invisible until its leaf turns (paper.ts, or flip() for a stiff turn). */}
       {Array.from({ length: 7 }, (_, i) =>
         (["r", "l"] as const).map((side) => (
           <span
@@ -585,7 +628,7 @@ function DiaryBook({ writing, cover, turned, turning = [] }: { writing: boolean;
           />
         )),
       )}
-      <PenLine />
+      <PenLine phone={phone} />
     </div>
   );
 }

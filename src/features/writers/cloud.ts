@@ -2,6 +2,8 @@
 // scroll, so near pages sweep past fast and far ones crawl: that speed difference is the depth.
 // Each page keeps a minimum distance from the axis, so it leaves the frame before it wraps to the back.
 // Focus F widens the tunnel so the hero book stays clear.
+// They behave like paper in air: each glides from side to side banking into its swing, flexes, tumbles faster in
+// the wind of a fast scroll, and is blown aside by a turning page and by the pointer, then drifts back.
 import * as THREE from "three";
 import { backPage, glyphPage, GLYPH_COUNT, PAPER } from "./art";
 import { smooth } from "./timeline";
@@ -11,12 +13,35 @@ const DEPTH = 32; // tunnel length
 const FLOW = 0.35; // idle drift, units per second
 const SCROLL = 48; // units travelled over the whole scroll
 
+/** The air this frame. dt 0: still (reduced motion). gust: scroll speed; push: the hero book's turning pages; x, y: the pointer (-1..1). */
+type Air = { dt: number; gust: number; push: number; x: number; y: number; aspect: number };
+type Blown = { ox: number; oy: number; vx: number; vy: number };
+
 export function makeCloud(count: number, mobile: boolean) {
   const [sx, sy] = mobile ? [0.3, 0.6] : [1, 0.65]; // tunnel shape follows the screen: wide on desktop, tall on phones
   const g = new THREE.Group();
-  const geo = new THREE.PlaneGeometry(0.5, 0.68);
-  const backs = [0, 1, 2].map((i) => new THREE.MeshStandardMaterial({ map: backPage(i), roughness: 0.9, side: THREE.BackSide }));
-  const fronts = Array.from({ length: GLYPH_COUNT }, (_, i) => new THREE.MeshStandardMaterial({ map: glyphPage(i), roughness: 0.9 }));
+  const geo = new THREE.PlaneGeometry(0.5, 0.68, 5, 7);
+  // The flex is done on the GPU: a curl across the sheet and a ripple running down it, each page at its own phase
+  // (taken from where it is, so moving through the air is what flexes it).
+  const flex = { uT: { value: 0 }, uFlex: { value: 1 } };
+  const paper = (o: THREE.MeshStandardMaterialParameters) => {
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, flex);
+      s.vertexShader = s.vertexShader
+        .replace("#include <common>", "#include <common>\nuniform float uT, uFlex;")
+        .replace("#include <beginnormal_vertex>", `
+          float ph = dot(modelMatrix[3].xyz, vec3(1.7, 1.3, 0.45));
+          float u = position.x * 0.8 + position.y * 0.6;
+          float curl = uFlex * (0.75 * sin(uT * 1.3 + ph) + 0.35), rip = uFlex * 0.022, k = 11.0, wv = k * position.y - uT * 5.0 + ph;
+          float bendZ = curl * u * u + rip * sin(wv);
+          vec3 objectNormal = normalize(vec3(-2.0 * curl * u * 0.8, -2.0 * curl * u * 0.6 - rip * k * cos(wv), 1.0));`)
+        .replace("#include <begin_vertex>", "vec3 transformed = position + vec3(0.0, 0.0, bendZ);");
+    };
+    return m;
+  };
+  const backs = [0, 1, 2].map((i) => paper({ map: backPage(i), side: THREE.BackSide }));
+  const fronts = Array.from({ length: GLYPH_COUNT }, (_, i) => paper({ map: glyphPage(i) }));
   const pages = Array.from({ length: count }, (_, i) => {
     const r = (n: number) => Math.abs(Math.sin(i * 91.7 + n * 17.3) * 43758.5453) % 1;
     const p = new THREE.Group();
@@ -59,33 +84,68 @@ export function makeCloud(count: number, mobile: boolean) {
   // then the whole stack rushes at the lens until one page fills the screen.
   const all = [...floaters, ...pages].map((c) => c.p);
   // The last page to land sits on top and fills the screen: make it a blank sheet.
-  (all[all.length - 1].children[0] as THREE.Mesh).material = new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.9 });
+  (all[all.length - 1].children[0] as THREE.Mesh).material = paper({ color: PAPER });
   const jit = all.map((_, k) => ({
     x: Math.sin(k * 12.9) * 0.08,
     y: Math.sin(k * 7.3) * 0.06,
     q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.sin(k * 4.1) * 0.25)),
   }));
   const stack = new THREE.Vector3(), tmp = new THREE.Vector3();
+  const blown: Blown[] = all.map(() => ({ ox: 0, oy: 0, vx: 0, vy: 0 }));
+  let tumble = 0, mx = 0, my = 0;
+  // Pushes page k off its path by the air at (x, y), d from the camera, and lets it swim back.
+  const blow = (k: number, x: number, y: number, d: number, air: Air, F: number) => {
+    const b = blown[k], h = air.dt;
+    if (!h) return b;
+    const size = d * 0.325; // half the visible height at that distance
+    // the pointer's wake: pages near it take some of its speed
+    const nx = x / (size * air.aspect) - air.x, ny = y / size - air.y, near = Math.exp(-(nx * nx + ny * ny) * 14);
+    const wake = near * size * 9;
+    // a turning page fans the air outwards, strongest beside the book
+    const r = Math.hypot(x, y) + 0.6, fan = (F * Math.min(12, Math.abs(air.push)) * 0.9 * Math.exp(-(((d - 5) / 5) ** 2))) / r;
+    b.vx += (wake * mx + (fan * x) / r + air.push * F * 0.05 - 2.2 * b.ox - 1.9 * b.vx) * h;
+    b.vy += (wake * my + (fan * y) / r + fan * 0.4 - 2.2 * b.oy - 1.9 * b.vy) * h;
+    b.ox += b.vx * h;
+    b.oy += b.vy * h;
+    return b;
+  };
+  let px = 0, py = 0;
 
   return {
     g,
-    update(time: number, F: number, P: number, camZ: number, E: number) {
+    update(time: number, F: number, P: number, camZ: number, E: number, air: Air) {
+      const h = air.dt, wind = Math.min(1.5, Math.abs(air.gust) * 9);
+      if (h) {
+        mx = Math.max(-3, Math.min(3, (air.x - px) / h));
+        my = Math.max(-3, Math.min(3, (air.y - py) / h));
+        tumble += h * (1 + wind * 3.5) * (air.gust < 0 ? -1 : 1);
+      }
+      px = air.x;
+      py = air.y;
+      flex.uT.value = time + tumble * 0.5;
+      flex.uFlex.value = (1 + wind * 0.7) * (1 - smooth(E / 0.6)); // the pages of the ending's stack lie flat
+      let n = 0;
       for (const c of floaters) {
         const a = c.ph + time * c.w, t = time + c.ph;
         const push = 1 + 0.8 * F; // out to the frame edge while a book is open
+        const X = c.cx * push + Math.cos(a) * c.rad + Math.sin(t * c.f1) * 0.12, Y = c.cy * push + Math.sin(a) * c.rad + Math.sin(t * c.f2 + 1.3) * 0.1;
+        const b = blow(n++, X, Y, c.d, air, F);
         c.p.position.set(
-          c.cx * push + Math.cos(a) * c.rad + Math.sin(t * c.f1) * 0.12,
-          c.cy * push + Math.sin(a) * c.rad + Math.sin(t * c.f2 + 1.3) * 0.1,
+          X + b.ox,
+          Y + b.oy,
           camZ - c.d + Math.sin(t * c.f1 * 0.6) * 0.3,
         );
-        c.p.rotation.set(0.7 * Math.sin(t * 0.45), c.ph + time * c.w * 0.8, 0.5 * Math.sin(t * c.f2 * 0.5));
+        c.p.rotation.set(0.7 * Math.sin(t * 0.45) - b.vy * 0.5, c.ph + tumble * c.w * 0.8 + b.vx * 0.5, 0.5 * Math.sin(t * c.f2 * 0.5) - b.vx * 0.3);
       }
       for (const c of pages) {
         const a = time * c.v + c.ph;
         const d = NEAR + ((((c.d0 - time * FLOW - P * SCROLL) % DEPTH) + DEPTH) % DEPTH);
         const w = 1 + 0.5 * F;
-        c.p.position.set(c.cx * w + Math.sin(a) * 0.3, c.cy * w + Math.sin(a * 0.8 + c.ph) * 0.3, camZ - d);
-        c.p.rotation.set(time * c.v * 3 + c.t, time * c.v * 2 + c.t * 2, Math.sin(a) * 0.6);
+        // a falling sheet's glide: it swings wide, dips at the middle of the swing and rises at its ends
+        const g1 = a * 1.6, X = c.cx * w + Math.sin(g1) * 0.55, Y = c.cy * w + Math.cos(g1 * 2) * 0.16 + Math.sin(a * 0.8 + c.ph) * 0.2;
+        const b = blow(n++, X, Y, d, air, F);
+        c.p.position.set(X + b.ox, Y + b.oy, camZ - d);
+        c.p.rotation.set(tumble * c.v * 3 + c.t - b.vy * 0.8, tumble * c.v * 2 + c.t * 2 + b.vx * 0.8, -Math.cos(g1) * 0.7 - b.vx * 0.4);
       }
       if (E <= 0) return;
       // E 0..0.55: pages arrive one by one (each takes 0.12). 0.55..0.85: the stack flies at the lens.

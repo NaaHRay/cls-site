@@ -3,7 +3,8 @@
 // tall and the slab sits after the last (the third, or the fourth for the Writers' Guild).
 export type Layout = {
   H: number;
-  HC: number;
+  /** Each chapter's height. */
+  heights: number[];
   tops: number[];
   MAX: number;
   /** Where the visitor can rest: each chapter top, then the slab. */
@@ -12,12 +13,12 @@ export type Layout = {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** `content` is the tallest chapter's natural height: a chapter is never shorter than it, nor than 1.7 cards. */
-export function layout(H: number, n = 3, content = 0): Layout {
-  const HC = Math.max(Math.round(H * 1.7), Math.ceil(content));
-  const tops = Array.from({ length: n }, (_, i) => i * HC);
-  const MAX = n * HC;
-  return { H, HC, tops, MAX, stops: [...tops, MAX] };
+/** `content` is each chapter's natural height: a chapter is never shorter than it, nor than 1.7 cards. */
+export function layout(H: number, content: number[]): Layout {
+  const heights = content.map((c) => Math.max(Math.round(H * 1.7), Math.ceil(c)));
+  const tops = heights.map((_, i) => heights.slice(0, i).reduce((a, b) => a + b, 0));
+  const MAX = heights.reduce((a, b) => a + b, 0);
+  return { H, heights, tops, MAX, stops: [...tops, MAX] };
 }
 
 export const lerpStep = (cur: number, tgt: number, dt: number) => cur + (tgt - cur) * Math.min(1, dt * 8);

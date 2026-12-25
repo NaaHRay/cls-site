@@ -64,7 +64,7 @@ export default function PhoneMenu() {
       <button
         ref={opener}
         type="button"
-        className="glass md:hidden t-label text-ink py-2 px-4 cursor-pointer"
+        className="glass md:hidden t-label text-ink min-h-[44px] px-5 cursor-pointer"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
@@ -90,19 +90,19 @@ export default function PhoneMenu() {
         >
           <div className="flex items-center justify-between h-[56px] shrink-0">
             <span className="t-meta text-ink-muted">Crescent Literary Society</span>
-            <button type="button" className="glass t-label text-ink py-2 px-4 cursor-pointer" onClick={close}>
+            <button type="button" className="glass t-label text-ink min-h-[44px] px-5 cursor-pointer" onClick={close}>
               Close
             </button>
           </div>
-          <nav aria-label="Main" className="flex-1 flex flex-col justify-center gap-7 pb-8">
+          <nav aria-label="Main" className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-7 py-6 before:content-[''] before:mt-auto after:content-[''] after:mb-auto">
             <ul className="flex flex-col gap-4">
               {line(0, <NavItem to={home.to} label={home.label} onNavigate={close} markId="menu" className={big} />)}
               {line(1, <span className={big}>{subClubs.label}</span>)} {/* a heading for the four clubs, not a link */}
               <li>
-                <ul className="flex flex-col gap-2 pl-5 ml-1 border-l border-line" aria-label="Sub-clubs">
+                <ul className="flex flex-col pl-5 ml-1 border-l border-line" aria-label="Sub-clubs">
                   {CLUBS.map((c, i) => (
                     <Line key={c.slug} i={2 + i} open={open} still={still}>
-                      <Link to={`/sub-clubs/${c.slug}`} onClick={close} className="t-body text-ink-muted no-underline hover:text-ink transition-colors">
+                      <Link to={`/sub-clubs/${c.slug}`} onClick={close} className="t-body flex items-center min-h-[44px] text-ink-muted no-underline hover:text-ink transition-colors">
                         {c.name}
                       </Link>
                     </Line>

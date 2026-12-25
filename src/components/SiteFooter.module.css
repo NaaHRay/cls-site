@@ -97,6 +97,10 @@
   will-change: transform;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .bracket { margin-left: 0; }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; }
+  .handle { padding: 14px 0; }
 }

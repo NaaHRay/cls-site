@@ -1,0 +1,31 @@
+.hero { background: #070707; }
+.stage { display: block; width: 100%; } /* the engine sets the height */
+
+/* Phones, upright or on their side: the stage is the whole screen, under the bar. It stays put for half a
+   screen of ordinary page scroll, which plays the exit, then leaves with the page. The canvas is as tall as
+   the screen with the address bar hidden, so no strip opens when it hides; the engine composes the frame in
+   the part that is always visible, 100svh (it reads this as twice the half screen of scroll).
+   The engine knows a phone by the sticky canvas, so this query is the only one. */
+@media (max-width: 767px) and (orientation: portrait), (max-width: 1023px) and (max-height: 500px) and (pointer: coarse) {
+  .hero {
+    --bar: 56px; /* the nav bar's height */
+    margin-top: calc(-1 * var(--bar));
+    height: 150vh;
+    height: calc(100lvh + 50svh);
+  }
+  .stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100lvh;
+  }
+  /* The bar's own ink is for the page's ground; over this stage its buttons need light text. Not the menu sheet. */
+  :global(body):has(.hero) :global(header) > button,
+  :global(body):has(.hero) :global(header) > div > button { color: #f4ecdc; }
+  @media (min-width: 768px) { .hero { --bar: 64px; } }
+  /* A still frame has no exit to play. */
+  @media (prefers-reduced-motion: reduce) {
+    .hero { height: 100svh; }
+    .stage { height: 100%; }
+  }
+}

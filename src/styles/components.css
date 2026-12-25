@@ -41,12 +41,9 @@
 [data-diary-static] .diary-veil { display: none; }
 
 /* Depth of field: a group the camera has not reached is soft and dim. The timeline sets and tweens the live
-   filter on the page; these are the same values for the copies of a page that bow while it turns (Bend.tsx). */
-.diary-bendclone [data-focus] { filter: blur(3px) brightness(0.82); }
-.diary-bendclone [data-tier="mid"] { filter: blur(5px) brightness(0.82); }
-/* Weak machines (lib/device.ts): half the radius, as the timeline uses there; a blur costs by its radius. */
-html[data-lowpower] .diary-bendclone [data-focus] { filter: blur(1.5px) brightness(0.82); }
-html[data-lowpower] .diary-bendclone [data-tier="mid"] { filter: blur(2.5px) brightness(0.82); }
+   filter on the page; these are the same values for the copies of a page that bend while it turns (paper.ts). */
+.diary-paper [data-soft] { filter: blur(3px) brightness(0.82); }
+.diary-paper [data-soft="mid"] { filter: blur(5px) brightness(0.82); }
 
 /* The diary's top bar slides down once the book fills the room; its one-liner rises in per beat. */
 .diary-topbar {
@@ -74,19 +71,26 @@ html[data-lowpower] .diary-bendclone [data-tier="mid"] { filter: blur(2.5px) bri
 .diary-shade { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
 .diary-shade[data-side="front"] { background: linear-gradient(to right, transparent 12%, rgb(0 0 0 / 0.34)); }
 .diary-shade[data-side="back"] { background: linear-gradient(to left, transparent 12%, rgb(0 0 0 / 0.34)); }
-/* Bowing paper (Bend.tsx). --bend is set on a leaf by the timeline; each strip of the page copy darkens a little
-   more the further it is from the spine, by the square of the bend (so it is nothing at rest, and the same on
-   either direction of turn). The copy never shows the spine card (it is timed to its own page). While a leaf
-   bows its real face is hidden, so the flat shade overlay would only sit across it. */
-.diary-leaf { --bend: 0; }
-.diary-bendshade { position: absolute; inset: 0; pointer-events: none; background: rgb(0 0 0 / calc(var(--k) * 0.42)); opacity: calc(var(--bend) * var(--bend)); }
-.diary-bendclone .diary-spine-card { display: none; }
-[data-bending] > .diary-shade { display: none; }
+/* Bending paper (paper.ts): while a leaf turns, its page is hidden and a copy cut into hinged strips stands in, each
+   strip with a layer of dusk whose opacity follows its slope (warm, not black: some light comes through the sheet). */
+.diary-paper, .diary-strip { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; }
+.diary-paper { visibility: hidden; }
+.diary-strip { will-change: transform; }
+.diary-window, .diary-dusk { position: absolute; top: 0; height: 100%; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.diary-dusk { opacity: 0.004; will-change: opacity; transform: translateZ(0.2px); }
+.diary-paper .diary-spine-card { display: none; }
+/* before and after its turn: flat under the real page, both sides drawn, so it is painted by the time it moves */
+[data-warm="away"]:not([data-bending]), [data-warm="away"]:not([data-bending]) :is(.diary-window, .diary-dusk) { backface-visibility: visible !important; -webkit-backface-visibility: visible !important; }
+[data-warm="away"]:not([data-bending]) > :not(.diary-paper) { visibility: hidden; }
+[data-warm]:not([data-bending]) > .diary-paper { visibility: visible; z-index: -1; clip-path: inset(0); }
+[data-bending] { transform-style: preserve-3d; }
+[data-bending] > .diary-paper { visibility: visible; }
+[data-bending] > :not(.diary-paper) { visibility: hidden; }
 .diary-cast { position: absolute; pointer-events: none; opacity: 0; }
-.diary-cast[data-side="r"] { background: linear-gradient(to right, rgb(0 0 0 / 0.45), transparent 75%); }
-.diary-cast[data-side="l"] { background: linear-gradient(to left, rgb(0 0 0 / 0.4), transparent 75%); }
+.diary-cast[data-side="r"] { transform-origin: left center; background: linear-gradient(to right, rgb(20 12 4 / 0.5), rgb(20 12 4 / 0.3) 55%, transparent); }
+.diary-cast[data-side="l"] { transform-origin: right center; background: linear-gradient(to left, rgb(20 12 4 / 0.45), rgb(20 12 4 / 0.28) 55%, transparent); }
 
-/* The diary without its scroll timeline (phones, reduced motion, before GSAP): the cover lies open. */
+/* The diary without its scroll timeline (before GSAP): the cover lies open. */
 [data-diary-static] .diary-leaf[data-leaf="0"] { transform: rotateY(-180deg); }
 
 .wordmark-dark { display: var(--wordmark-dark); }
@@ -218,15 +222,20 @@ html[data-lowpower] .diary-bendclone [data-tier="mid"] { filter: blur(2.5px) bri
 @media (prefers-reduced-motion: reduce) { .diary-caret { animation: none; } }
 
 /* The card tucked into the spine reaches past its page, so it only shows while the diary's timeline
-   has it on screen (beat 3). Without the timeline (phones, reduced motion) it stays out of sight. */
+   has it on screen (beat 3). Without the timeline it stays out of sight. */
 .diary-spine-card { transition: none; }
 [data-diary-static] .diary-spine-card { opacity: 0; }
 
-/* The phone's small flat book: the spine card and the bookmark tabs would be cut off at its edges
-   (and the tab links are in the text below), so they stay out of it. */
-.diary-phone-book .diary-ribbon,
-.diary-phone-book .diary-spine-card,
-.diary-phone-book [data-beat="3"] { display: none; }
+/* Phones frame one page at a time: the card in the spine would always be cut in half (its words are the page's own
+   title). The scroll hint shows only while the closed book rises, so it never covers a page. */
+@media (max-width: 767px) {
+  .diary-spine-card { display: none; }
+  .diary-paper [data-soft] { filter: none; opacity: 0.3; }
+  /* the pages run to the screen's edges, so the dark stays out in the corners */
+  .diary-veil { background: radial-gradient(ellipse 130% 76% at 50% 46%, transparent 45%, rgb(0 0 0 / calc(var(--diary-dim) + 0.2)) 100%); }
+  .diary-hint { opacity: 0; transition: opacity var(--dur-base) linear; }
+  [data-entering] > .diary-hint { opacity: 1; }
+}
 
 /* The bar's Sable dock (ThreeUI) sits inline: its demo frame and background are dropped, and the
    capsule is centred over the bar. Its labels are longer than the demo's, so links size to their text. */
@@ -247,3 +256,23 @@ html[data-lowpower] .diary-bendclone [data-tier="mid"] { filter: blur(2.5px) bri
 .site-dock-fly .animated-top-dock__link { width: auto; padding: 0 12px; text-decoration: none; }
 .site-dock-fly .animated-top-dock__link:hover,
 .site-dock-fly .animated-top-dock__link.is-here { background: rgba(255, 255, 255, 0.08); border-color: #3a3a3a; }
+@media (pointer: coarse) { /* fingers: 44px buttons, readable labels */
+  .site-dock .animated-top-dock__nav, .site-dock-fly.animated-top-dock__nav { height: 50px; padding: 2px; }
+  .site-dock .animated-top-dock__item, .site-dock-fly .animated-top-dock__item { height: 44px !important; font-size: 12px; }
+  .site-dock .animated-top-dock__logo { width: 44px !important; padding: 8px; }
+}
+
+/* The Sound button on the promo intros and the poster tunnel (src/lib/sound.ts). Always over a dark or loud picture,
+   so it keeps its own colours in both themes. Placed by each page. */
+.sound-btn {
+  padding: 7px 14px;
+  border: 1px solid #E3A83A;
+  border-radius: 8px;
+  background: #262420;
+  color: #efe6d2;
+  font: 500 13px system-ui, sans-serif;
+  cursor: pointer;
+}
+.sound-btn[aria-pressed="true"] { background: #E3A83A; color: #121110; }
+.sound-btn:focus-visible { outline: 2px solid #E3A83A; outline-offset: 2px; }
+@media (max-width: 767px) { .sound-btn { min-height: 44px; padding: 0 18px; font-size: 14px; } }

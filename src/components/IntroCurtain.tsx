@@ -8,10 +8,12 @@ import s from "./IntroCurtain.module.css";
 // up and away and hands the page back at its top; scrolling up from the very top slides it back down. Used by
 // the Quizzers' Circuit promo and the Writers' Guild title. Portalled to <body>: the page's enter animation
 // transforms <main>, which would pin a fixed layer to it.
-export default function IntroCurtain({ done, onShownChange, className = "", children }: {
+export default function IntroCurtain({ done, onShownChange, onCoverChange, className = "", children }: {
   done: boolean;
   /** Told when the curtain has gone (false) and when it starts coming back (true), to pause a loop meanwhile. */
   onShownChange?: (shown: boolean) => void;
+  /** Told when the page starts to show from under the curtain (false) and when it is fully covered again (true). */
+  onCoverChange?: (covered: boolean) => void;
   className?: string;
   children: ReactNode;
 }) {
@@ -20,6 +22,8 @@ export default function IntroCurtain({ done, onShownChange, className = "", chil
   doneRef.current = done;
   const shownRef = useRef(onShownChange);
   shownRef.current = onShownChange;
+  const coverRef = useRef(onCoverChange);
+  coverRef.current = onCoverChange;
 
   useEffect(() => {
     const root = ref.current!, html = document.documentElement, prevOverflow = html.style.overflow;
@@ -33,6 +37,7 @@ export default function IntroCurtain({ done, onShownChange, className = "", chil
       if (!doneRef.current || state !== "in") return;
       state = "moving";
       root.dataset.leaving = "";
+      coverRef.current?.(false);
       clearTimeout(timer);
       timer = window.setTimeout(() => { root.hidden = true; unlock(); state = "out"; topSince = performance.now(); shownRef.current?.(false); }, 700);
     };
@@ -45,7 +50,7 @@ export default function IntroCurtain({ done, onShownChange, className = "", chil
       void root.offsetHeight; // reflow while still raised, so the slide down plays
       delete root.dataset.leaving;
       clearTimeout(timer);
-      timer = window.setTimeout(() => { state = "in"; }, 700);
+      timer = window.setTimeout(() => { state = "in"; coverRef.current?.(true); }, 700);
     };
     const onWheel = (e: WheelEvent) => { if (e.deltaY > 0) leave(); else if (e.deltaY < 0) back(); };
     const onTouchStart = (e: TouchEvent) => { touchY = e.touches[0].clientY; };

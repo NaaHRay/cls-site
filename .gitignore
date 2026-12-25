@@ -5,3 +5,5 @@ public/landing-pages/
 *.log
 .env*
 .vercel
+# TypeScript build cache
+tsconfig.tsbuildinfo

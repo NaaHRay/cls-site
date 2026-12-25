@@ -35,7 +35,7 @@ export function useClubScroll(root: RefObject<HTMLElement | null>, onActive: (i:
     const chapters = all("chapter");
     const numerals = all("numeral");
     const fades = chapters.map((ch) => [...ch.querySelectorAll<HTMLElement>("[data-fade]")]); // cadence, body2
-    let L: Layout = layout(card.clientHeight, chapters.length);
+    let L: Layout = layout(card.clientHeight, chapters.map(() => 0));
     let numTop = 0;
     let numH = 0;
     let cur = 0;
@@ -60,8 +60,8 @@ export function useClubScroll(root: RefObject<HTMLElement | null>, onActive: (i:
       chapters.forEach((ch, i) => {
         const rel = L.tops[i] - cur;
         ch.style.transform = `translate3d(0,${rel}px,0)`;
-        numerals[i].style.transform = `translate3d(0,${numeralPin(rel, L.HC, numH, numTop)}px,0)`;
-        const o = fadeOpacity(rel, L.HC, L.H).toFixed(3);
+        numerals[i].style.transform = `translate3d(0,${numeralPin(rel, L.heights[i], numH, numTop)}px,0)`;
+        const o = fadeOpacity(rel, L.heights[i], L.H).toFixed(3);
         for (const f of fades[i]) f.style.opacity = o;
       });
       slab.style.transform = `translate3d(0,${L.MAX - cur}px,0)`;
@@ -82,9 +82,11 @@ export function useClubScroll(root: RefObject<HTMLElement | null>, onActive: (i:
 
     const tick = (_time: number, deltaMs: number) => {
       const dt = Math.min(deltaMs, 100) / 1000 || 1 / 60;
-      cur = lerpStep(cur, tgt, dt);
-      if (Math.abs(tgt - cur) < 0.05) cur = tgt;
-      render();
+      if (cur !== tgt) {
+        cur = lerpStep(cur, tgt, dt);
+        if (Math.abs(tgt - cur) < 0.05) cur = tgt;
+        render();
+      }
       // Snap judges the scroll position itself (tgt): cur still trails it for a moment after the scroll stops.
       if (touching || performance.now() - lastMove < SNAP_IDLE_MS) return;
       const t = snapTarget(tgt, L);
@@ -96,6 +98,7 @@ export function useClubScroll(root: RefObject<HTMLElement | null>, onActive: (i:
       ticking = on;
       if (on) {
         cur = tgt; // arriving from far away: no sweep through the chapters
+        render();
         gsap.ticker.add(tick);
       } else gsap.ticker.remove(tick);
     };
@@ -103,11 +106,12 @@ export function useClubScroll(root: RefObject<HTMLElement | null>, onActive: (i:
     const measure = () => {
       if (dead) return;
       chapters.forEach((ch) => (ch.style.height = "auto")); // natural height first, so long text is never clipped
-      const need = Math.max(...chapters.map((ch) => ch.offsetHeight)) + 48;
-      L = layout(card.clientHeight, chapters.length, need);
+      const need = chapters.map((ch) => ch.offsetHeight + 48);
+      // Phones: every chapter is as long as its own text, so none ends in a gap. Wider: all match the tallest.
+      L = layout(card.clientHeight, matchMedia("(max-width: 767px)").matches ? need : need.map(() => Math.max(...need)));
       numTop = parseFloat(getComputedStyle(card).getPropertyValue("--head")) || 0;
       numH = numerals[0].offsetHeight;
-      chapters.forEach((ch) => (ch.style.height = `${L.HC}px`));
+      chapters.forEach((ch, i) => (ch.style.height = `${L.heights[i]}px`));
       section.style.height = `${frame.offsetHeight + L.MAX}px`;
       ScrollTrigger.refresh();
       tgt = st.progress * L.MAX;
@@ -124,7 +128,8 @@ export function useClubScroll(root: RefObject<HTMLElement | null>, onActive: (i:
     });
     setTicking(visible.isActive);
 
-    const ro = new ResizeObserver(() => measure());
+    // Next frame: measure() changes the page's height, which must not happen inside the observer's own callback.
+    const ro = new ResizeObserver(() => requestAnimationFrame(measure));
     ro.observe(card);
     document.fonts?.ready.then(measure); // Handlee arriving late changes the numeral height
     gsap.delayedCall(0.65, () => ScrollTrigger.refresh()); // after Layout's 0.6 s rise, as in Stage.tsx

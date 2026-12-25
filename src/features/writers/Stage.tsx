@@ -18,12 +18,20 @@ const fontsReady = () =>
     new Promise((r) => setTimeout(r, 1500)), // never wait longer than this for the page art
   ]).catch(() => undefined);
 
-export default function Stage({ projects, onFail }: { projects: Project[]; onFail: () => void }) {
+export default function Stage({ projects, covered, onFail }: { projects: Project[]; covered: boolean; onFail: () => void }) {
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const cta = useRef<HTMLAnchorElement>(null);
   const api = useRef<Scene>(undefined);
+  // The scene rests (on its last frame) while the title curtain covers it or a page flight is on screen.
+  const rest = useRef({ covered, flying: false, seen: false });
+  const applyRest = () => {
+    const r = rest.current, s = api.current;
+    if (!s) return;
+    s.hold(r.covered || r.flying);
+    if (r.seen) s.start();
+  };
   const [hud, setHud] = useState<Hud>({ hero: 0, spread: 1, open: false, outro: false });
   const [reduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [step, setStep] = useState(0);
@@ -71,10 +79,9 @@ export default function Stage({ projects, onFail }: { projects: Project[]; onFai
         s.jump(-r.top / Math.max(1, r.height - innerHeight));
       }
       if (import.meta.env.DEV) (window as unknown as { setP?: (p: number) => void }).setP = s.jump;
-      let seen = false;
-      const io = new IntersectionObserver(([e]) => ((seen = e.isIntersecting) ? s.start() : s.stop()));
+      const io = new IntersectionObserver(([e]) => ((rest.current.seen = e.isIntersecting) ? applyRest() : s.stop()));
       io.observe(el); // no rendering while off-screen
-      const unhold = holdDuringFlight(() => s.hold(true), () => (s.hold(false), seen && s.start()));
+      const unhold = holdDuringFlight(() => ((rest.current.flying = true), s.hold(true)), () => ((rest.current.flying = false), applyRest()));
       const ro = new ResizeObserver(() => s.resize());
       ro.observe(canvas);
       cleanup = () => {
@@ -91,6 +98,11 @@ export default function Stage({ projects, onFail }: { projects: Project[]; onFai
       cleanup();
     };
   }, [projects]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    rest.current.covered = covered;
+    applyRest();
+  }, [covered]);
 
   useGsap(section, ({ gsap, ScrollTrigger }, el) => {
     ScrollTrigger.create({ trigger: el, start: "top top", end: "bottom bottom", onUpdate: (st) => api.current?.setP(st.progress) });
@@ -114,7 +126,7 @@ export default function Stage({ projects, onFail }: { projects: Project[]; onFai
 
   return (
     <section ref={section} aria-label="The Writers' Guild books" style={{ height: reduced ? undefined : `${TRACK_VH}vh` }}>
-      <div ref={stage} className="sticky top-0 h-svh min-h-[560px] overflow-hidden bg-[#2b2724]">
+      <div ref={stage} className="sticky top-0 h-svh min-h-[560px] [@media(max-height:500px)]:min-h-0 overflow-hidden bg-[#2b2724]">
         <div ref={holder} className="absolute inset-0" />
         <Overlay
           projects={projects}
