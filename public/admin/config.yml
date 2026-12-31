@@ -1,5 +1,5 @@
 # Decap CMS for the club newsletter shelf (the Editorial Board page) and the Writers' Guild's
-# Writer's Nook and Obverse books.
+# Writer's Nook and Obverse books, and its project cards (Writers' Guild page and Home).
 # Who can sign in: GitHub users with write access to the repository below (add them as collaborators).
 backend:
   name: github
@@ -96,3 +96,26 @@ collections:
         label: Obverse (essays)
         file: content/writers/obverse.json
         fields: *entries
+
+  # The stacking project cards: all of them on the Writers' Guild page, the newest four on Home ("Recent projects").
+  - name: projects
+    label: Projects
+    label_singular: Project
+    description: "Each project is one card on the Writers' Guild page, newest first by date. The newest four also show on the home page under Recent projects."
+    folder: content/projects
+    extension: json
+    format: json
+    create: true
+    slug: "{{year}}-{{month}}-{{slug}}"
+    media_folder: /public/uploads/projects
+    public_folder: /uploads/projects
+    summary: "{{title}} · {{credit}}"
+    sortable_fields: [date, title]
+    fields:
+      - { name: title, label: Title, widget: string }
+      - { name: credit, label: Writer, widget: string }
+      - { name: kind, label: Series, widget: select, options: ["Writer's Nook", "Obverse", "Phrase of the Week", "Guild project"] }
+      - { name: date, label: Published, widget: datetime, format: "YYYY-MM-DD", date_format: "D MMMM YYYY", time_format: false, hint: "Newest comes first. Projects without a date come last." }
+      - { name: summary, label: Text on the card, widget: text, hint: "About 60 words; longer text is cut off with an ellipsis" }
+      - { name: image, label: Picture, widget: image, required: false, hint: "Landscape, about 1000 px wide" }
+      - { name: link, label: Link to the full piece, widget: string, required: false, pattern: ["^(https?://|/).+", "Start with https:// or /"] }

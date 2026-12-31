@@ -5,6 +5,7 @@ import { PROJECTS } from "./art";
 import Intro from "./Intro";
 import Stage from "./Stage";
 import ClubScroll from "@/components/club-scroll/ClubScroll";
+import ProjectCards from "@/components/ProjectCards";
 import { clubStory } from "@/components/club-scroll/story";
 import { writers } from "@/content/clubs";
 
@@ -36,6 +37,7 @@ export default function WritersGuild() {
         </div>
       </div>
       <ClubScroll story={clubStory(writers)} />
+      <ProjectCards heading="Projects" intro="Stories and essays from the Guild's members, newest first." />
     </>
   );
 }
